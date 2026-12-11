@@ -1,0 +1,60 @@
+export const APP_GUIDE_MARKER = 'SolidActions Apps';
+
+/** The rules for apps at their own address, written into the project's AI helper file. */
+export const APP_GUIDE = `## SolidActions apps at their own address
+
+What a person can say to their AI: "Build me a SolidActions app that does <what you want>, and publish it with SolidActions."
+
+An app is a folder of ordinary files (an \`index.html\` and whatever it needs). SolidActions serves it at its own address, behind SolidActions' own sign-in (there is no sign-in screen to build). The page reaches data only by calling the functions of its own project.
+
+### Rules
+
+1. Keep the app's source in the app folder.
+2. Build into the folder named in \`solidactions.yaml\`, and switch on each function the page calls (off by default):
+
+\`\`\`yaml
+app:
+  files: dist
+functions:
+  - id: list-orders
+    name: List orders
+    file: functions/list-orders.ts
+    app: true
+\`\`\`
+
+3. Always publish with \`solidactions project deploy <project> . -e dev\`, which saves the source first. The built files alone are not a copy of your work, and a sandbox does not keep it.
+4. Always call relative addresses (\`/_sa/fn/<name>\`, \`/_sa/me\`, \`/_sa/logout\`) and build for the address root. Never write the dev address into the files: promote copies them unchanged to the production address.
+5. Put no key in a file: every signed-in viewer can read the files.
+
+### What the page can call
+
+\`\`\`js
+const response = await fetch('/_sa/fn/list-orders', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ status: 'open' }), // always a JSON object; {} when there is no input
+});
+\`\`\`
+
+- \`POST /_sa/fn/<name>\`: the function's own answer.
+- \`GET /_sa/me\`: \`{"id","name"}\` of the signed-in person.
+- Sign out of the app: \`fetch('/_sa/logout', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})\`. Without that \`Content-Type\` it is refused with 415.
+- Every app shows a sign-out control that does this: a person stays signed in for up to 7 days, also on a shared device.
+
+### The confirm answer
+
+A function with \`confirm: true\` answers 409 \`{"error":"confirm_required","confirm_text":"..."}\` (\`confirm_text\` may be null). Show your own "are you sure", then send the same body again with \`"confirm": true\` added.
+
+### Other answers
+
+- 401 \`signed_out\`: reload the page to sign in again.
+- 404 \`unknown_function\`: no such function, or its \`app\` switch is off.
+- 400 \`invalid_input\`: the body is not a JSON object, or does not fit the function's input schema.
+- 429 \`rate_limited\`: wait the \`Retry-After\` seconds.
+
+### Limits
+
+- 120 function calls a minute per person per app.
+- A request body of at most 1 MiB.
+- At most 200 files and 20 MiB, 5 MiB a file, with an \`index.html\` at the top. No file or folder starting with a dot, nothing under \`_sa/\`.
+- Scripts must be files of the app (no inline \`<script>\`, no script from another site), and the page can \`fetch\` only its own address.`;

@@ -38,6 +38,7 @@ import { connectionConnect } from './commands/connection-connect';
 import { connectionWait } from './commands/connection-wait';
 import { connectionList } from './commands/connection-list';
 import { appPreview } from './commands/app-preview';
+import { appRollback } from './commands/app-rollback';
 import { workspacesList, workspaceSet } from './commands/workspaces';
 import { skillPush } from './commands/skill-push';
 import { skillPublish } from './commands/skill-publish';
@@ -595,6 +596,7 @@ project
     .option('--config-only', 'Sync YAML env declarations without building/deploying')
     .option('--paused', 'Deploy with all YAML-declared schedules initially paused')
     .option('--override-source-of-truth', 'Deploy from a sandbox even though the app\'s source of truth is git; the app shows as drifted until you mark it reconciled or flip its source of truth to SolidActions')
+    .option('--app-name <label>', "The name in the app's own address, claimed by its first publish (default: the project slug)")
     .option('--no-cache', 'Force a fresh build, bypassing all build caches')
     .option('--force-rebuild', 'Force a fresh build, bypassing all build caches (alias for --no-cache)')
     .option(
@@ -1106,7 +1108,7 @@ connection
 // app <subcommand>
 // =============================================================================
 
-const app = program.command('app').description('Try an app before it ships');
+const app = program.command('app').description('Try an app, or roll back its published files');
 
 app
     .command('preview')
@@ -1123,6 +1125,15 @@ browser and try the app on the dev copy (open pages, press buttons, fill forms).
 Deploy to dev first: solidactions project deploy <app> . -e dev`)
     .action(async (appName, options) => {
         await appPreview(appName, options);
+    });
+
+app
+    .command('rollback')
+    .description("Put an earlier release of an app's files back at its address")
+    .argument('<project>', 'Project slug of the environment, e.g. my-app (production) or my-app-dev')
+    .argument('[releaseId]', 'Release to show (default: the one published before the live one)')
+    .action(async (project, releaseId) => {
+        await appRollback(project, releaseId);
     });
 
 // =============================================================================

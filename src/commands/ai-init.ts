@@ -6,6 +6,7 @@ import path from 'path';
 import { fetchRawFile } from '../utils/github';
 import { sdkDocsRef } from '../utils/sdk-version';
 import { upsertMarkerSection } from '../utils/markers';
+import { APP_GUIDE, APP_GUIDE_MARKER } from '../utils/app-guide';
 import { AiHelperTarget, findInstalledSkillDirs, isSkillDirCurrent, skillTargetDir, installSkills, fetchAiHelperContent } from '../utils/skills';
 
 interface AiInitOptions {
@@ -106,6 +107,7 @@ export async function aiInit(options: AiInitOptions = {}, resolvedTarget?: AiHel
 
         // Upsert the AI helper marker section.
         upsertMarkerSection(targetFile, 'SolidActions', aiContent);
+        upsertMarkerSection(targetFile, APP_GUIDE_MARKER, APP_GUIDE);
 
         console.log(chalk.green(`✓ AI helper installed to ${targetFile}`));
         console.log(
