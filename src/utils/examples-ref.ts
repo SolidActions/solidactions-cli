@@ -25,9 +25,10 @@
  * users. If solidactions-examples ever starts publishing tags in step with the
  * SDK, replace this with a derivation the way sdk-version.ts does.
  *
- * Currently: the merged solidactions-examples mainline of wave cli-duckdb
- * (examples PR #38: init template SDK ^0.11.0 and the DuckDB file API in
- * the skills; cli#244, cli#246). It also still
+ * Currently: the merged solidactions-examples mainline of examples PR #39
+ * (the ws and cross-spawn security bumps in the lockfiles,
+ * GHSA-37g9-w4hg-h9qr), on top of PR #38 (init template SDK ^0.11.0 and the
+ * DuckDB file API in the skills). It also still
  * includes ex#34 "workspace-database + Drizzle example", which is what makes
  * `ai examples` able to install workspace-database-drizzle (the runnable
  * connect + drizzle-kit-migration example #140 exists to point people at).
@@ -35,4 +36,4 @@
  * repin EXAMPLES_REF to the examples repo's merged mainline SHA and verify the
  * exact ref during the release ritual.
  */
-export const EXAMPLES_REF = '82719cfc1ba8a147900d808a106537787fe1bb06';
+export const EXAMPLES_REF = 'cac71d9e5182754841b4008bd07fc7427e3f253b';
