@@ -59,4 +59,6 @@ A function with \`confirm: true\` answers 409 \`{"error":"confirm_required","con
 - 120 function calls a minute per person per app.
 - A request body of at most 1 MiB.
 - At most 200 files and 20 MiB, 5 MiB a file, with an \`index.html\` at the top. No file or folder starting with a dot, nothing under \`_sa/\`.
-- Scripts must be files of the app (no inline \`<script>\`, no script from another site), and the page can \`fetch\` only its own address.`;
+- Scripts must be files of the app (no inline \`<script>\`, no script from another site), and the page can \`fetch\` only its own address.
+- An app cannot register a service worker yet, so there are no offline apps; on a phone, install from the browser menu.
+- An app page cannot use another site's pop-up that reports back (a payment window, 'sign in with'); use a redirect-based flow.`;

@@ -359,4 +359,15 @@ describe('ai init', { timeout: 30_000 }, () => {
             expect(text).toContain(phrase);
         }
     });
+
+    it('writes the service-worker and pop-up limits into the AI helper file', async () => {
+        const env = { SOLIDACTIONS_RAW_CONTENT_BASE_URL: `http://127.0.0.1:${port}/raw` };
+
+        const result = await runCli(['ai', 'init', '--claude'], env);
+
+        expect(result.status).toBe(0);
+        const text = fs.readFileSync(path.join(cwd, 'CLAUDE.md'), 'utf8');
+        expect(text).toContain('An app cannot register a service worker yet, so there are no offline apps; on a phone, install from the browser menu.');
+        expect(text).toContain("An app page cannot use another site's pop-up that reports back (a payment window, 'sign in with'); use a redirect-based flow.");
+    });
 });
