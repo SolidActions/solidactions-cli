@@ -6,6 +6,7 @@ Public setup guides: [www.solidactions.com/docs](https://www.solidactions.com/do
 
 ## Prerequisites
 
+- Node.js 22 or newer to run the CLI
 - Node.js 24 for generated workflow projects (`@solidactions/sdk` requires Node 24)
 - A SolidActions account and workspace (an API key is only needed for scripts and CI)
 

@@ -21,7 +21,7 @@ interface WorkflowJob {
 const REMOTE_SYNC_IMAGE = 'ghcr.io/tursodatabase/libsql-server:3ec6803@sha256:1bc51611928ccc51229bdc40ca0defcb915907f8f9f6a664b43529de0ca45fab';
 
 describe('native database client CI contract', () => {
-    it('runs the embedded probe on Node 20 and 24 across Linux, macOS, and Windows', () => {
+    it('runs the embedded probe on Node 22 and 24 across Linux, macOS, and Windows', () => {
         const workflow = yaml.load(fs.readFileSync(WORKFLOW_PATH, 'utf8')) as {
             jobs?: Record<string, WorkflowJob>;
         };
@@ -36,7 +36,7 @@ describe('native database client CI contract', () => {
             'macos-latest',
             'windows-latest',
         ]);
-        expect(job.strategy?.matrix?.node?.map(String)).toEqual(['20', '24']);
+        expect(job.strategy?.matrix?.node?.map(String)).toEqual(['22', '24']);
         expect(
             (job.strategy?.matrix?.os?.length ?? 0) * (job.strategy?.matrix?.node?.length ?? 0),
         ).toBe(6);

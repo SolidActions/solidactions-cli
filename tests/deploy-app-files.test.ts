@@ -122,12 +122,14 @@ function part(request: Captured, name: string): Buffer | null {
     return request.body.subarray(start, request.body.indexOf(`\r\n--${boundary}`, start));
 }
 
-function archivedFiles(bytes: Buffer): string[] {
+async function archivedFiles(bytes: Buffer): Promise<string[]> {
     const file = path.join(root, 'sent.tar.gz');
     const unpacked = path.join(root, 'unpacked');
     fs.writeFileSync(file, bytes);
     fs.mkdirSync(unpacked);
-    extract({ file, cwd: unpacked, sync: true });
+    // tar 8's extract() takes file/input and returns a promise (no `sync`
+    // option); awaiting it waits for every entry to land.
+    await extract({ file, cwd: unpacked });
     return (fs.readdirSync(unpacked, { recursive: true }) as string[])
         .filter((name) => fs.statSync(path.join(unpacked, name)).isFile())
         .sort();
@@ -147,7 +149,7 @@ describe('project deploy publishes the built folder', { timeout: 30_000 }, () =>
         expect(requests.some((r) => r.url === '/api/v1/projects/demo-app/deploy')).toBe(true);
         expect(part(publish, 'source_hash')!.toString()).toBe(HASH);
         expect(part(publish, 'app_name')).toBeNull();
-        expect(archivedFiles(part(publish, 'source')!)).toEqual(['assets/app.js', 'index.html']);
+        expect(await archivedFiles(part(publish, 'source')!)).toEqual(['assets/app.js', 'index.html']);
         expect(result.stdout).toContain('Not published (dot files and links are never published): .env, .vite, link.yaml');
         expect(result.stdout.trimEnd().split('\n').pop()).toBe(LIVE);
     });
@@ -245,7 +247,7 @@ describe('project deploy publishes the built folder', { timeout: 30_000 }, () =>
         const result = await deploy();
 
         expect(result.status).toBe(0);
-        expect(archivedFiles(part(published()[0], 'source')!)).toEqual(['index.html']);
+        expect(await archivedFiles(part(published()[0], 'source')!)).toEqual(['index.html']);
     });
 
     it('says the server is too old when it has no app-files route', async () => {
