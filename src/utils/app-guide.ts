@@ -41,6 +41,8 @@ const response = await fetch('/_sa/fn/list-orders', {
 - Sign out of the app: \`fetch('/_sa/logout', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})\`. Without that \`Content-Type\` it is refused with 415.
 - Every app shows a sign-out control that does this: a person stays signed in for up to 7 days, also on a shared device.
 
+To make the app installable on a phone, ship your own web manifest, \`manifest.webmanifest\`, with the app's \`name\`, 192 and 512 pixel \`icons\`, \`"display": "standalone"\`, and \`"/"\` as both \`start_url\` and \`scope\`. Link it from \`index.html\` as \`<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">\` (the files are behind sign-in, so without \`crossorigin\` the phone cannot read it).
+
 ### The confirm answer
 
 A function with \`confirm: true\` answers 409 \`{"error":"confirm_required","confirm_text":"..."}\` (\`confirm_text\` may be null). Show your own "are you sure", then send the same body again with \`"confirm": true\` added.

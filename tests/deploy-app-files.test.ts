@@ -351,6 +351,8 @@ describe('ai init', { timeout: 30_000 }, () => {
             'Every app shows a sign-out control',
             'confirm_required',
             '120 function calls a minute',
+            'crossorigin="use-credentials"',
+            'manifest.webmanifest',
         ]) {
             expect(text).toContain(phrase);
         }
