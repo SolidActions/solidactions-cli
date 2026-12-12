@@ -84,7 +84,7 @@ function mint(overrides: Record<string, unknown> = {}): Record<string, unknown> 
         environment: 'dev',
         shares_production_data: false,
         databases: [],
-        note: "Open this link once, within 1 minute, in your own browser. It opens this app's dev copy as you; the session ends after 3 minutes without use or 10 minutes in all. If you land on the sign-in page, the preview ended: ask for a new link. Images that come from media docs do not show in a preview.",
+        note: "Open this link once, within 1 minute, in a new browser context with nothing signed in. It opens this app's dev copy as you; the session ends after 3 minutes without use or 10 minutes in all. If you land on the sign-in page, the preview ended: ask for a new link. Images that come from media docs do not show in a preview.",
         ...overrides,
     };
 }
@@ -461,7 +461,11 @@ describe('appPreview', () => {
             '10 minutes in all',
             'The CLI does not open a browser',
             'For agents: before you call an app change done',
-            'in your own',
+            // The help wraps at terminal width, so pin the new wording in
+            // wrap-stable fragments (description + agents paragraph).
+            'open it in a new',
+            'open the link in a new browser',
+            'browser context with nothing signed in',
             'solidactions project deploy <app> . -e dev',
             '--page <id>',
         ]) {

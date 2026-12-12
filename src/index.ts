@@ -1112,7 +1112,7 @@ const app = program.command('app').description('Try an app, or roll back its pub
 
 app
     .command('preview')
-    .description("Print a one-time link to try an app's dev copy in your own browser, no login")
+    .description("Print a one-time link to try an app's dev copy, no login — open it in a new browser context with nothing signed in")
     .argument('<app>', 'App name, or the slug of any of its environment rows')
     .option('--page <id>', "Open this page first (the page's numeric doc id)")
     .addHelpText('after', `
@@ -1121,8 +1121,8 @@ page), never production, as you. It works once and must be opened within 60 seco
 browser context with nothing signed in. The session ends after 3 minutes without use or
 10 minutes in all; ask again for a new link when it ends. The CLI does not open a browser.
 
-For agents: before you call an app change done, run this, open the link in your own
-browser and try the app on the dev copy (open pages, press buttons, fill forms).
+For agents: before you call an app change done, run this, open the link in a new browser
+context with nothing signed in and try the app on the dev copy (open pages, press buttons, fill forms).
 Deploy to dev first: solidactions project deploy <app> . -e dev`)
     .action(async (appName, options) => {
         await appPreview(appName, options);
