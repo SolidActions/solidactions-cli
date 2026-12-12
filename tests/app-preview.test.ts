@@ -12,6 +12,7 @@ import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { writeGlobal } from './helpers';
 import { MUTATING_COMMANDS, isMutatingCommand } from '../src/utils/mutating-commands';
+import { APP_GUIDE } from '../src/utils/app-guide';
 
 const CLI_BINARY = path.resolve(__dirname, '../dist/index.js');
 
@@ -129,7 +130,7 @@ describe('appPreview', () => {
         fs.rmSync(root, { recursive: true, force: true });
     });
 
-    it('prints the preview link, the note and nothing else on success', async () => {
+    it('prints the preview link, the note and the unconfirmed warning when the server names no target', async () => {
         const note = mint().note as string;
         handler = () => mcpAnswer(mint());
         const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
@@ -146,8 +147,93 @@ describe('appPreview', () => {
             arguments: { action: 'preview_link', project: 'my-app' },
         });
         expect(result.stdout).toBe(
-            ['Preview link for my-app (dev copy):', '  https://app.solidactions.com/preview/tok_abc123', note, ''].join('\n'),
+            [
+                'Preview link for my-app (dev copy, target unconfirmed):',
+                '  https://app.solidactions.com/preview/tok_abc123',
+                'This server did not say what the link opens, so this is not a confirmed check of the published dev site.',
+                note,
+                '',
+            ].join('\n'),
         );
+        expect(splitWorkspaceLine(result.stderr)).toBe('');
+    });
+
+    it('prints the hosted heading, the dev site and the release for a hosted answer', async () => {
+        handler = () => mcpAnswer(mint({ target: 'hosted', app_url: 'https://my-app-dev.example.com', release_id: 'rel_123' }));
+        const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
+
+        expect(result.status).toBe(0);
+        expect(requests).toHaveLength(1);
+        const lines = result.stdout.split('\n');
+        expect(lines[0]).toBe('Preview link for my-app (published dev site):');
+        expect(lines).toContain('  https://app.solidactions.com/preview/tok_abc123');
+        expect(result.stdout).toContain('Dev site: https://my-app-dev.example.com');
+        expect(result.stdout).toContain('Files release: rel_123');
+        expect(result.stdout).not.toContain('did not say what the link opens');
+        expect(splitWorkspaceLine(result.stderr)).toBe('');
+    });
+
+    it('prints the dev-page heading with no site or release for a page answer', async () => {
+        handler = () => mcpAnswer(mint({ target: 'page', app_url: 'https://my-app-dev.example.com', release_id: 'rel_123' }));
+        const result = await runCli(['app', 'preview', 'my-app', '--page', '12'], home, cwd);
+
+        expect(result.status).toBe(0);
+        expect(requests).toHaveLength(1);
+        const lines = result.stdout.split('\n');
+        expect(lines[0]).toBe('Preview link for my-app (a dev page inside SolidActions, not the published site):');
+        expect(lines).toContain('  https://app.solidactions.com/preview/tok_abc123');
+        expect(result.stdout).not.toContain('Dev site:');
+        expect(result.stdout).not.toContain('Files release:');
+        expect(result.stdout).not.toContain('did not say what the link opens');
+        expect(splitWorkspaceLine(result.stderr)).toBe('');
+    });
+
+    it('says unconfirmed and never claims a published dev site when the answer names no target', async () => {
+        handler = () => mcpAnswer(mint({ app_url: 'https://my-app-dev.example.com', release_id: 'rel_123' }));
+        const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
+
+        expect(result.status).toBe(0);
+        expect(requests).toHaveLength(1);
+        const lines = result.stdout.split('\n');
+        expect(lines[0]).toBe('Preview link for my-app (dev copy, target unconfirmed):');
+        expect(result.stdout).toContain(
+            'This server did not say what the link opens, so this is not a confirmed check of the published dev site.',
+        );
+        expect(result.stdout).not.toContain('published dev site:');
+        expect(result.stdout).not.toContain('Dev site:');
+        expect(result.stdout).not.toContain('Files release:');
+        expect(splitWorkspaceLine(result.stderr)).toBe('');
+    });
+
+    it('says unconfirmed for a hosted answer without a release', async () => {
+        handler = () => mcpAnswer(mint({ target: 'hosted', app_url: 'https://my-app-dev.example.com' }));
+        const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
+
+        expect(result.status).toBe(0);
+        expect(requests).toHaveLength(1);
+        const lines = result.stdout.split('\n');
+        expect(lines[0]).toBe('Preview link for my-app (dev copy, target unconfirmed):');
+        expect(result.stdout).toContain(
+            'This server did not say what the link opens, so this is not a confirmed check of the published dev site.',
+        );
+        expect(result.stdout).not.toContain('Dev site:');
+        expect(result.stdout).not.toContain('Files release:');
+        expect(splitWorkspaceLine(result.stderr)).toBe('');
+    });
+
+    it('says unconfirmed for a hosted answer without an app url', async () => {
+        handler = () => mcpAnswer(mint({ target: 'hosted', release_id: 'rel_123' }));
+        const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
+
+        expect(result.status).toBe(0);
+        expect(requests).toHaveLength(1);
+        const lines = result.stdout.split('\n');
+        expect(lines[0]).toBe('Preview link for my-app (dev copy, target unconfirmed):');
+        expect(result.stdout).toContain(
+            'This server did not say what the link opens, so this is not a confirmed check of the published dev site.',
+        );
+        expect(result.stdout).not.toContain('Dev site:');
+        expect(result.stdout).not.toContain('Files release:');
         expect(splitWorkspaceLine(result.stderr)).toBe('');
     });
 
@@ -217,6 +303,28 @@ describe('appPreview', () => {
         expect(result.status).toBe(1);
         expect(requests).toHaveLength(1);
         expect(splitWorkspaceLine(result.stderr)).toContain("solidactions project deploy 'my app' . -e dev");
+        expect(result.stdout).toBe('');
+    });
+
+    it('renders preview_unpublished with the publish-dev hint and exits 1', async () => {
+        handler = () => refusal('preview_unpublished', 'Nothing is published to the dev address yet.');
+        const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
+
+        expect(result.status).toBe(1);
+        expect(requests).toHaveLength(1);
+        const rest = splitWorkspaceLine(result.stderr);
+        expect(rest).toContain('error: Nothing is published to the dev address yet.');
+        expect(rest).toContain('Publish dev first: solidactions project deploy my-app . -e dev');
+        expect(result.stdout).toBe('');
+    });
+
+    it('renders preview_unavailable with the server message', async () => {
+        handler = () => refusal('preview_unavailable', 'Previews are paused for maintenance.');
+        const result = await runCli(['app', 'preview', 'my-app'], home, cwd);
+
+        expect(result.status).toBe(1);
+        expect(requests).toHaveLength(1);
+        expect(splitWorkspaceLine(result.stderr)).toBe('error: Previews are paused for maintenance.\n');
         expect(result.stdout).toBe('');
     });
 
@@ -345,6 +453,9 @@ describe('appPreview', () => {
         expect(result.status).toBe(0);
         for (const phrase of [
             'one-time link',
+            'published dev site when there is one',
+            'never production, as you',
+            'nothing signed in',
             '60 seconds',
             '3 minutes without use or',
             '10 minutes in all',
@@ -361,6 +472,17 @@ describe('appPreview', () => {
     it('opens no browser from its own source', async () => {
         const source = fs.readFileSync(path.resolve(__dirname, '../src/commands/app-preview.ts'), 'utf8');
         expect(source).not.toMatch(/child_process|require\(['"]open['"]\)|from ['"]open['"]|xdg-open/);
+    });
+
+    it('pins the published-dev-site guide section exactly', () => {
+        const start = APP_GUIDE.indexOf('### Test the published dev site\n\n');
+        const end = APP_GUIDE.indexOf('### The confirm answer', start);
+        expect(start).toBeGreaterThan(-1);
+        expect(end).toBeGreaterThan(start);
+        expect(APP_GUIDE.slice(start, end)).toBe(
+            '### Test the published dev site\n\n' +
+            'After `solidactions project deploy <project> . -e dev`, run `solidactions app preview <project>` (or `projects_sandbox` action `preview_link`). Open the link once, within 60 seconds, in a new browser context with nothing signed in. It opens the dev site as you: press the buttons, reload, and check what was saved. What you press runs the app\'s real functions on the dev copy\'s data; a warning names databases shared with production. The visit ends after 3 minutes without use or 10 minutes in all. If it says "Preview ended", ask for a new link and never sign in as the person instead. Use test records, follow the owner\'s instructions about what you may write, and report the release you tested and what you left behind. A function called this way gets `SA_PREVIEW=1`.\n\n',
+        );
     });
 });
 

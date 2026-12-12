@@ -1112,12 +1112,13 @@ const app = program.command('app').description('Try an app, or roll back its pub
 
 app
     .command('preview')
-    .description("Print a one-time link that opens an app's dev copy in your own browser, no login")
+    .description("Print a one-time link to try an app's dev copy in your own browser, no login")
     .argument('<app>', 'App name, or the slug of any of its environment rows')
     .option('--page <id>', "Open this page first (the page's numeric doc id)")
     .addHelpText('after', `
-The link opens the app's dev copy only, never production, as you. It works once and
-must be opened within 60 seconds. The session ends after 3 minutes without use or
+The link opens the app's published dev site when there is one (or, with --page, an old dev
+page), never production, as you. It works once and must be opened within 60 seconds, in a
+browser context with nothing signed in. The session ends after 3 minutes without use or
 10 minutes in all; ask again for a new link when it ends. The CLI does not open a browser.
 
 For agents: before you call an app change done, run this, open the link in your own
