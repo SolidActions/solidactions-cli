@@ -370,4 +370,17 @@ describe('ai init', { timeout: 30_000 }, () => {
         expect(text).toContain('An app cannot register a service worker yet, so there are no offline apps; on a phone, install from the browser menu.');
         expect(text).toContain("An app page cannot use another site's pop-up that reports back (a payment window, 'sign in with'); use a redirect-based flow.");
     });
+
+    it('writes the plan-limit and caller sentences into the AI helper file', async () => {
+        const env = { SOLIDACTIONS_RAW_CONTENT_BASE_URL: `http://127.0.0.1:${port}/raw` };
+
+        const result = await runCli(['ai', 'init', '--claude'], env);
+
+        expect(result.status).toBe(0);
+        const text = fs.readFileSync(path.join(cwd, 'CLAUDE.md'), 'utf8');
+        expect(text).toContain('A function called this way knows who called: the handler\'s `env` argument carries `SA_VIEWER_ID`, `SA_VIEWER_TYPE`, `SA_VIEWER_NAME` and `SA_VIEWER_OWNER_ID`, set by our server from the signed-in person (who called is data for the function, never authority). Keep one person\'s data apart with that id, for example a note list kept in a workspace database bound under a variable name:');
+        expect(text).toContain(".query('select * from notes where owner_id = ?', [env.SA_VIEWER_ID]);");
+        expect(text).toContain("- Without a dev copy: a workspace whose plan has no dev copies refuses `-e dev` with \"Staging and dev environments require a Pro or Scale plan.\" Stop and tell the person, and only once the person agrees, publish straight to production with `solidactions project deploy <project> . -e production`: that first publish claims the production address, so there is no promote step then.");
+        expect(text).not.toContain('process.env.SA_VIEWER');
+    });
 });

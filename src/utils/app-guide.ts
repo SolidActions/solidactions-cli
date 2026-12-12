@@ -25,6 +25,7 @@ functions:
 3. Always publish with \`solidactions project deploy <project> . -e dev\`, which saves the source first. The built files alone are not a copy of your work, and a sandbox does not keep it.
 4. Always call relative addresses (\`/_sa/fn/<name>\`, \`/_sa/me\`, \`/_sa/logout\`) and build for the address root. Never write the dev address into the files: promote copies them unchanged to the production address.
 5. Put no key in a file: every signed-in viewer can read the files.
+- Without a dev copy: a workspace whose plan has no dev copies refuses \`-e dev\` with "Staging and dev environments require a Pro or Scale plan." Stop and tell the person, and only once the person agrees, publish straight to production with \`solidactions project deploy <project> . -e production\`: that first publish claims the production address, so there is no promote step then.
 
 ### What the page can call
 
@@ -36,7 +37,19 @@ const response = await fetch('/_sa/fn/list-orders', {
 });
 \`\`\`
 
-- \`POST /_sa/fn/<name>\`: the function's own answer.
+- \`POST /_sa/fn/<name>\`: the function's own answer. A function called this way knows who called: the handler's \`env\` argument carries \`SA_VIEWER_ID\`, \`SA_VIEWER_TYPE\`, \`SA_VIEWER_NAME\` and \`SA_VIEWER_OWNER_ID\`, set by our server from the signed-in person (who called is data for the function, never authority). Keep one person's data apart with that id, for example a note list kept in a workspace database bound under a variable name:
+
+\`\`\`js
+export default {
+  async fetch(request, env) {
+    // The signed-in person, set by our server on the handler's env.
+    const { rows } = await env.sa.database('NOTES_DB')
+      .query('select * from notes where owner_id = ?', [env.SA_VIEWER_ID]);
+    return Response.json({ notes: rows });
+  },
+};
+\`\`\`
+
 - \`GET /_sa/me\`: \`{"id","name"}\` of the signed-in person.
 - Sign out of the app: \`fetch('/_sa/logout', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})\`. Without that \`Content-Type\` it is refused with 415.
 - Every app shows a sign-out control that does this: a person stays signed in for up to 7 days, also on a shared device.
