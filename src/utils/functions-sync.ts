@@ -14,6 +14,7 @@ export interface CodeFunction {
     webhook_auth?: 'hmac' | 'basic' | 'header' | 'none';
     mcp?: boolean;
     mcp_tool_name?: string;
+    app?: boolean;
     timeout?: number;
     confirm?: boolean;
     confirm_text?: string;
@@ -34,6 +35,7 @@ export function listCodeFunctions(config: SolidActionsConfig): CodeFunction[] {
             ...(fn.webhook_auth === undefined ? {} : { webhook_auth: fn.webhook_auth }),
             ...(fn.mcp === undefined ? {} : { mcp: fn.mcp }),
             ...(fn.mcp_tool_name === undefined ? {} : { mcp_tool_name: fn.mcp_tool_name }),
+            ...(fn.app === undefined ? {} : { app: fn.app }),
             ...(fn.timeout === undefined ? {} : { timeout: fn.timeout }),
             ...(fn.confirm === undefined ? {} : { confirm: fn.confirm }),
             ...(fn.confirm_text === undefined ? {} : { confirm_text: fn.confirm_text }),

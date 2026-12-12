@@ -91,7 +91,7 @@ function safeNormalizationError(error: unknown): DatabaseOperationError {
     if (text.includes('no space') || text.includes('disk full')) {
         return new DatabaseOperationError('invalid_bulk_database', 'Temporary disk space is insufficient for database normalization; the source database was not changed.');
     }
-    return new DatabaseOperationError('invalid_bulk_database', 'The local SQLite binding could not open or normalize a temporary copy. Verify Node 20 platform support and the input file; the source database was not changed.');
+    return new DatabaseOperationError('invalid_bulk_database', 'The local SQLite binding could not open or normalize a temporary copy. Verify Node 22 platform support and the input file; the source database was not changed.');
 }
 
 async function sha256(file: string): Promise<string> {

@@ -28,9 +28,10 @@ import { makeTmpEnv, writeGlobal } from './helpers';
 const pkg = require('../package.json');
 const CLI_BINARY = path.resolve(__dirname, '../dist/index.js');
 
-// Pulling a DuckDB database needs zlib's zstd (Node 22.15+/23.8+); the CI
-// matrix also runs Node 20, where the rows that decompress are registered and
-// skipped (describe.skipIf) and every other row still runs.
+// Pulling a DuckDB database needs zlib's zstd (Node 22.15+/23.8+); on older
+// runtimes the rows that decompress are registered and skipped
+// (describe.skipIf) and every other row still runs. The CI matrix is Node 22
+// and 24, both with zstd, so the skip arm no longer fires there.
 const hasZstd = typeof (zlib as unknown as { zstdCompressSync?: unknown }).zstdCompressSync === 'function';
 const zstdCompress = (input: Buffer): Buffer =>
     (zlib as unknown as { zstdCompressSync: (buffer: Buffer) => Buffer }).zstdCompressSync(input);

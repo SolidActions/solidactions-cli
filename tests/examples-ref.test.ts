@@ -26,8 +26,8 @@ const PRE_DRIZZLE_EXAMPLE_REF = '5eaaaab417ef510401618b814a1eedf238752057';
 const RELEASE_SMOKE = fs.readFileSync(path.resolve(__dirname, '../scripts/smoke-init.mjs'), 'utf8');
 
 describe('EXAMPLES_REF', () => {
-    it('pins the merged examples mainline of wave cli-duckdb (examples PR #38; cli#244, cli#246, repinned per the #1146 release contract)', () => {
-        expect(EXAMPLES_REF).toBe('82719cfc1ba8a147900d808a106537787fe1bb06');
+    it('pins the merged examples mainline of examples PR #39 (ws and cross-spawn security bumps, repinned per the #1146 release contract)', () => {
+        expect(EXAMPLES_REF).toBe('cac71d9e5182754841b4008bd07fc7427e3f253b');
     });
 
     it('moves past the pin that predates the workspace-database Drizzle example (#140)', () => {

@@ -7,6 +7,7 @@ import yaml from 'js-yaml';
 import prompts from 'prompts';
 import { SolidActionsConfig, parseYamlEnvVars } from '../utils/env';
 import { validateItems } from '../utils/validate-items';
+import { appFilesFolder, appFilesProblem, publishAppFiles } from '../utils/app-files';
 import { buildAppSyncPayload, emptyColourWarnings, formatAppSync, syncApp } from '../utils/app-sync';
 import { buildPagesSyncPayload, bundleCodePages, formatPagesSummary, formatPagesSyncFailure, listCodePages, pagesSyncOutcome, readPageBodies, syncPages, terminalExitCode } from '../utils/pages-sync';
 import { buildFunctionsSyncPayload, formatFunctionsSummary, formatFunctionsSyncFailure, functionsSyncOutcome, joinSyncOutcomes, listCodeFunctions, readFunctionSources, syncFunctions } from '../utils/functions-sync';
@@ -77,10 +78,13 @@ export function validateProject(sourceDir: string): { valid: boolean; errors: st
     const hasWorkflows = Array.isArray(raw.workflows);
     const hasPages = Array.isArray(raw.pages) && raw.pages.length > 0;
     const hasFunctions = Array.isArray(raw.functions) && raw.functions.length > 0;
+    const hasAppFiles = appFilesFolder(config) !== undefined;
+    const filesProblem = appFilesProblem(config?.app);
+    if (filesProblem !== null) errors.push(filesProblem);
 
     if (config?.workflows !== undefined && !Array.isArray(config.workflows)) {
         errors.push('Invalid solidactions.yaml: workflows section is required.');
-    } else if (!hasWorkflows && !hasPages && !hasFunctions) {
+    } else if (!hasWorkflows && !hasPages && !hasFunctions && !hasAppFiles) {
         errors.push('solidactions.yaml must declare at least one of workflows, pages, functions.');
         return { valid: false, errors, warnings };
     }
@@ -176,6 +180,7 @@ interface DeployOptions {
     gitMetadata?: boolean;
     paused?: boolean;
     overrideSourceOfTruth?: boolean;
+    appName?: string;
 }
 
 export function projectStatusUrl(host: string, projectSlug: string): string {
@@ -650,6 +655,12 @@ export async function deploy(projectName: string, sourcePath?: string, options: 
 
     console.log(chalk.green('✓ Project structure validated'));
 
+    const appFolder = appFilesFolder(yamlConfig);
+    if (options.appName !== undefined && appFolder === undefined) {
+        console.error(chalk.red('--app-name needs a built folder: add "files: <folder>" under app: in solidactions.yaml.'));
+        process.exit(1);
+    }
+
     // Bundle tsx code pages before any project lookup or creation: a page
     // that fails to bundle must not create a remote project (or sync
     // anything); nothing is uploaded on this path. --config-only syncs
@@ -822,6 +833,9 @@ export async function deploy(projectName: string, sourcePath?: string, options: 
     if (functionsFailure) console.error(chalk.red(functionsFailure));
     const functionsOutcome = functionsSyncOutcome({ ...functionsInput, body: functionsResult.body, rows: functionRows, retireErrors });
 
+    // The server's hash of the source this deploy saved; the app files say they were built from it.
+    let savedSourceHash: string | null = null;
+
     const finishDeploy = async ({ deploymentId, buildFailed }: { deploymentId: string | null; buildFailed: boolean }): Promise<never> => {
         let yamlSyncFailed = false;
         if (yamlConfig) {
@@ -856,7 +870,25 @@ export async function deploy(projectName: string, sourcePath?: string, options: 
         if (failure) console.error(chalk.red(failure));
         const pagesOutcome = pagesSyncOutcome({ ...input, rows, trashErrors, stamp: result.body?.stamp });
         const outcome = joinSyncOutcomes(functionsOutcome, pagesOutcome);
-        process.exit(terminalExitCode({ buildFailed, yamlSyncFailed, outcome }));
+        let exitCode: number = terminalExitCode({ buildFailed, yamlSyncFailed, outcome });
+        // Last on purpose: the source is saved and the functions are synced before the files go live.
+        // After a failed step the old files stay live, so the page never gets ahead of its functions.
+        if (appFolder !== undefined) {
+            if (exitCode !== 0) {
+                console.error(chalk.red('App files not published: this deploy had errors (see above). Fix them, then deploy again.'));
+            } else if (!(await publishAppFiles({
+                config,
+                projectSlug,
+                sourceDir,
+                folder: appFolder,
+                sourceHash: savedSourceHash,
+                appName: options.appName,
+                overrideSourceOfTruth: options.overrideSourceOfTruth,
+            }))) {
+                exitCode = 1;
+            }
+        }
+        process.exit(exitCode);
     };
 
     // Plan the file list BEFORE creating the archive write stream so a walk error
@@ -934,6 +966,7 @@ export async function deploy(projectName: string, sourcePath?: string, options: 
                 maxContentLength: Infinity,
                 maxBodyLength: Infinity
             });
+            savedSourceHash = typeof deployResponse.data?.source_hash === 'string' ? deployResponse.data.source_hash : null;
             if (guardedBase) {
                 if (deployResponse.data?.source_hash === uploadedArchiveMd5) {
                     writeSandboxBase(sourceDir, { source_hash: uploadedArchiveMd5, slug: guardedBase.slug, restored_at: new Date().toISOString() });

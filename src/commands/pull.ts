@@ -1,8 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { createGunzip } from 'zlib';
-import { pipeline } from 'stream/promises';
-import { Readable } from 'stream';
+import { gunzipSync } from 'zlib';
 import { extract } from 'tar';
 import axios from 'axios';
 import chalk from 'chalk';
@@ -57,23 +55,23 @@ export async function pull(projectName: string, destPath?: string, options: { ye
         // project's files land at dest root, matching what the user actually
         // wrote — dropping the generated Dockerfile and any noCache
         // cache-buster entries (deploy.ts's cacheBusterEntry).
-        const readable = Readable.from(buffer);
-        await pipeline(
-            readable,
-            createGunzip(),
-            extract({
-                cwd: destination,
-                strip: 1,
-                // `filter` receives the pre-strip path (verified against this
-                // version of the `tar` package).
-                filter: (entryPath) => {
-                    const top = entryPath.split('/')[0];
-                    // Belt and braces with the server strip: never lay the
-                    // server-managed .solidactions/ down, at any depth.
-                    return top === 'tenantcode' && !/\/sa-nocache-[0-9a-f-]+$/.test(entryPath) && !entryPath.split('/').includes('.solidactions');
-                },
-            })
-        );
+        // tar 8 no longer returns a writable stream from `extract()`; it
+        // takes the archive as `input` data instead. The download is
+        // already fully in memory, so gunzip it up front and hand tar the
+        // raw archive bytes.
+        await extract({
+            cwd: destination,
+            strip: 1,
+            // `filter` receives the pre-strip path (verified against tar 8:
+            // "files and filter see the path before this change").
+            filter: (entryPath) => {
+                const top = entryPath.split('/')[0];
+                // Belt and braces with the server strip: never lay the
+                // server-managed .solidactions/ down, at any depth.
+                return top === 'tenantcode' && !/\/sa-nocache-[0-9a-f-]+$/.test(entryPath) && !entryPath.split('/').includes('.solidactions');
+            },
+            input: gunzipSync(buffer),
+        });
 
         const sourceHash = response.headers['x-source-hash'];
         if (isAppSandbox() && typeof sourceHash === 'string') {

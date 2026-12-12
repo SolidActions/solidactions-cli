@@ -6,6 +6,7 @@ Public setup guides: [www.solidactions.com/docs](https://www.solidactions.com/do
 
 ## Prerequisites
 
+- Node.js 22 or newer to run the CLI
 - Node.js 24 for generated workflow projects (`@solidactions/sdk` requires Node 24)
 - A SolidActions account and workspace (an API key is only needed for scripts and CI)
 
@@ -442,7 +443,7 @@ Use `solidactions <command> --help` for full flag details on any command.
 | Command | Key Flags | Description |
 |---------|-----------|-------------|
 | `project create <name>` | `-e` | Create an empty project (no source/build); `-e` defaults to `production` |
-| `project deploy <name> [path]` | `-e`, `--create`, `--config-only`, `--paused`, `--override-source-of-truth`, `--no-git-metadata` | Deploy or sync config only; optionally land YAML schedules paused; deploy from a sandbox over a git-owned app |
+| `project deploy <name> [path]` | `-e`, `--create`, `--config-only`, `--paused`, `--override-source-of-truth`, `--no-git-metadata`, `--app-name` | Deploy or sync config only; optionally land YAML schedules paused; deploy from a sandbox over a git-owned app; publish the app's built folder |
 | `project enable <project>` | `-e` (default `dev`) | Allow new starts through this project gate |
 | `project disable <project>` | `-e` (default `dev`) | Block new root starts without cancelling existing roots |
 | `project view <project>` | `-e` (default `dev`), `--json` | View status, `Enabled: on|off`, and client-reported deployed revision, incl. an `N behind origin/<branch> at deploy` drift clause when the deployment is behind the default branch |
@@ -611,12 +612,17 @@ You do **not** need `--overwrite` to keep an edited file whose doc was deleted o
 | Command | Key Flags | Description |
 |---------|-----------|-------------|
 | `app preview <app>` | `--page <id>` | Print a one-time link that opens the app's dev copy in your own browser, no login |
+| `app rollback <project> [releaseId]` | | Put an earlier release of the app's files back at its address |
 
 `app preview` asks the server for a link and prints it on its own line. The CLI does not open a browser. The link opens the app's **dev copy** only (never production) as you, and only if you may deploy the app. It works once and must be opened within 60 seconds; the session ends after 3 minutes without use or 10 minutes in all, and you ask again for a new link when it ends. `--page <id>` opens one page of the app first (the page's numeric doc id).
 
 If the dev copy shares a database with production, the command prints a warning naming the databases; the link is still issued. A refusal (the app is unknown, it has no dev copy, the page is not part of it, previews are switched off for the workspace, too many links asked for) prints a plain message and exits non-zero.
 
 **For agents:** before calling an app change done, deploy it to dev (`solidactions project deploy <app> . -e dev`), run `solidactions app preview <app>`, open the link in your own browser and try the app (open pages, press buttons, fill forms).
+
+**An app at its own address.** Name the built folder in `solidactions.yaml` (`app:` then `files: dist`). `project deploy` saves the source, syncs functions, and then publishes the contents of that folder; the first publish claims the app's name (`--app-name <label>`, default the project slug). Dot files and links in the folder are not published. If the folder is missing or empty, or an earlier step of the deploy failed, nothing is published and the command exits 1. A function answers the app's page only with `app: true` on it.
+
+`app rollback <project>` takes the project slug of one environment (`my-app`, `my-app-dev`) and puts back the release before the live one, or the release id you give (each publish prints its id).
 
 ### workspace
 
