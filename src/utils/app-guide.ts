@@ -56,6 +56,10 @@ export default {
 
 To make the app installable on a phone, ship your own web manifest, \`manifest.webmanifest\`, with the app's \`name\`, 192 and 512 pixel \`icons\`, \`"display": "standalone"\`, and \`"/"\` as both \`start_url\` and \`scope\`. Link it from \`index.html\` as \`<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">\` (the files are behind sign-in, so without \`crossorigin\` the phone cannot read it).
 
+### Test the published dev site
+
+After \`solidactions project deploy <project> . -e dev\`, run \`solidactions app preview <project>\` (or \`projects_sandbox\` action \`preview_link\`). Open the link once, within 60 seconds, in a new browser context with nothing signed in. It opens the dev site as you: press the buttons, reload, and check what was saved. What you press runs the app's real functions on the dev copy's data; a warning names databases shared with production. The visit ends after 3 minutes without use or 10 minutes in all. If it says "Preview ended", ask for a new link and never sign in as the person instead. Use test records, follow the owner's instructions about what you may write, and report the release you tested and what you left behind. A function called this way gets \`SA_PREVIEW=1\`.
+
 ### The confirm answer
 
 A function with \`confirm: true\` answers 409 \`{"error":"confirm_required","confirm_text":"..."}\` (\`confirm_text\` may be null). Show your own "are you sure", then send the same body again with \`"confirm": true\` added.

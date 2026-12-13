@@ -52,6 +52,8 @@ export async function appPreview(app: string, options: AppPreviewOptions): Promi
         err(`error: ${message}`, chalk.red);
         if (code === 'no_dev_copy') {
             err(`Deploy it to dev first: solidactions project deploy ${shellArg(project)} . -e dev`, chalk.red);
+        } else if (code === 'preview_unpublished') {
+            err(`Publish dev first: solidactions project deploy ${shellArg(project)} . -e dev`, chalk.red);
         } else if (code === 'rate_limited' && typeof refusal.retry_after === 'number') {
             err(`Try again in ${refusal.retry_after} seconds.`, chalk.red);
         } else if (code === 'invalid_action') {
@@ -65,9 +67,26 @@ export async function appPreview(app: string, options: AppPreviewOptions): Promi
         fail('Failed: the server answered without a preview link.');
     }
 
-    out(`Preview link for ${project} (dev copy):`);
+    const appUrl = typeof data.app_url === 'string' && data.app_url !== '' ? data.app_url : null;
+    const releaseId = typeof data.release_id === 'string' && data.release_id !== '' ? data.release_id : null;
+    // A hosted claim needs all three: anything less is not a confirmed check of the published site.
+    const target = data.target === 'page' ? 'page'
+        : data.target === 'hosted' && appUrl !== null && releaseId !== null ? 'hosted'
+        : null;
+
+    const heading = target === 'hosted' ? 'published dev site'
+        : target === 'page' ? 'a dev page inside SolidActions, not the published site'
+        : 'dev copy, target unconfirmed';
+    out(`Preview link for ${project} (${heading}):`);
     // Same style as the device-login URL: two-space indent, blue underline on the URL only (src/commands/device-login.ts).
     out('  ' + data.link, (s) => '  ' + chalk.blue.underline(s.slice(2)));
+    if (target === 'hosted') {
+        out(`Dev site: ${appUrl}`);
+        out(`Files release: ${releaseId}`);
+    }
+    if (target === null) {
+        out('This server did not say what the link opens, so this is not a confirmed check of the published dev site.', chalk.yellow);
+    }
     if (typeof data.note === 'string' && data.note !== '') {
         out(data.note);
     }
