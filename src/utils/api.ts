@@ -11,6 +11,7 @@ import {
     WorkspaceSelectionDependencies,
 } from './workspace-lookup';
 import { displayHost, hostHasUserinfo } from './host-display';
+import { AREAS } from './scoped-login';
 import { activeCommandIsMutating } from './mutating-commands';
 import { matchProjectRungs } from './project-ref';
 import {
@@ -157,6 +158,20 @@ export function augmentWorkspaceForbiddenMessage(error: any): any {
 }
 
 /**
+ * The `--areas` value a fine ability maps to (`deploy:edit` -> `deploy:edit`,
+ * `runs:read` -> `runs:read`), or undefined when the ability is not one of the
+ * six sign-in areas (e.g. `workspace:read`, which the regex also matches).
+ * Uses the one AREAS list from `scoped-login`; no second list.
+ */
+function areasValueForAbility(requiredAbility: string): string | undefined {
+    const [area, level] = requiredAbility.split(':');
+    if ((level === 'read' || level === 'edit') && (AREAS as readonly string[]).includes(area)) {
+        return `${area}:${level}`;
+    }
+    return undefined;
+}
+
+/**
  * Existing device tokens predate the coarse `databases`, `env:reveal` and
  * `connections:request` abilities. Turn the app's stable missing-ability
  * response into a re-login instruction while preserving its original message.
@@ -220,6 +235,8 @@ export function augmentTokenMissingAbilityMessage(error: any): any {
 
     // A fine ability (`deploy:edit`, `runs:read`, ...) this sign-in was not given. The
     // databases, env:reveal and connections:request abilities have their own hints above.
+    // When the ability is one of the six sign-in areas, name both scoped routes;
+    // otherwise (e.g. `workspace:read`) fall back to the plain routes.
     if (
         response?.status === 403
         && response.data?.code === 'token_missing_ability'
@@ -229,8 +246,14 @@ export function augmentTokenMissingAbilityMessage(error: any): any {
         && !isEnvRevealAbility
         && requiredAbility !== 'connections:request'
     ) {
-        const hint = `This sign-in does not allow ${requiredAbility}. `
-            + 'Run "solidactions login" and turn it on, or use an API key with that ability.';
+        const areas = areasValueForAbility(requiredAbility);
+        const hint = areas === undefined
+            ? `This sign-in does not allow ${requiredAbility}. `
+                + 'Run `solidactions login` to sign in again, or `solidactions key link` for a ready-made API key link.'
+            : `This sign-in does not allow ${requiredAbility}. `
+                + `Run \`solidactions login --areas ${areas}\` (or plain \`solidactions login\`); `
+                + 'a new sign-in replaces the session, so list every area the task needs. '
+                + `Or \`solidactions key link --areas ${areas}\` for a ready-made API key link.`;
         const message = typeof response.data.message === 'string' && response.data.message.length > 0
             ? response.data.message
             : `This session does not have the '${requiredAbility}' ability.`;

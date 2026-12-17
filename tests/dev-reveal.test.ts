@@ -96,6 +96,7 @@ describe('runDev', () => {
         });
 
         expect(out.stdout).toMatch(/1 secret var unavailable: your API key lacks the 'env:reveal' ability/);
+        expect(out.stdout).toContain('solidactions key link --areas env:edit');
         expect(out.stdout).not.toMatch(/not available to local dev/);
     }, 20_000);
 });

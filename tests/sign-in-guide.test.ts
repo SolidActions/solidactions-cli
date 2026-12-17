@@ -123,4 +123,10 @@ describe('sign-in guide (cli#299)', () => {
         }
         expect(keyLink).toContain('Offline');
     });
+
+    it('(d) says another area needs a new sign-in, not a change on the page', () => {
+        expect(SIGN_IN_GUIDE).not.toContain('wants more can change it');
+        expect(SIGN_IN_GUIDE).toContain('sign in again with that area');
+        expect(SIGN_IN_GUIDE).toContain('narrow any of it on the sign-in page');
+    });
 });

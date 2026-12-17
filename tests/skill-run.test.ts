@@ -237,6 +237,7 @@ describe('solidactions skill run — integration', () => {
             expect(result.stdout).toContain('DATABASE={"url":"libsql://analytics-db.turso.io","token":"fresh-database-token","name":"analytics","read_only":false}');
             expect(result.stderr).toContain('HIDDEN');
             expect(result.stderr).toContain('env:reveal');
+            expect(result.stderr).toContain('solidactions key link --areas env:edit');
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

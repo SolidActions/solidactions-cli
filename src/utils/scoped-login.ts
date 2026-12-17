@@ -149,7 +149,7 @@ export function describeScopedLogin(request: ScopedLoginRequest): string[] {
     if (request.sessionSeconds !== undefined) parts.push(`session: ${LENGTH_WORDS[request.sessionSeconds]}`);
     return [
         `Asking for: ${parts.join('; ')}.`,
-        'The sign-in page opens with these chosen. You can still change them or deny before approving.',
+        'The sign-in page opens with these chosen. You can narrow them or deny before approving.',
     ];
 }
 

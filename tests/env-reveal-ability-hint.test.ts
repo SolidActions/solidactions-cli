@@ -140,11 +140,24 @@ describe('augmentTokenMissingAbilityMessage — fine abilities', () => {
             expect(once).toBe(
                 `${server}\n\n`
                 + `This sign-in does not allow ${ability}. `
-                + 'Run "solidactions login" and turn it on, or use an API key with that ability.',
+                + `Run \`solidactions login --areas ${ability}\` (or plain \`solidactions login\`); `
+                + 'a new sign-in replaces the session, so list every area the task needs. '
+                + `Or \`solidactions key link --areas ${ability}\` for a ready-made API key link.`,
             );
             expect(twice).toBe(once);
         },
     );
+
+    it('falls back to the plain routes for an ability outside the six areas (workspace:read)', () => {
+        const error = missingAbility('workspace:read', "This API key does not have the 'workspace:read' ability.");
+
+        const message = augmentTokenMissingAbilityMessage(error).response.data.message as string;
+
+        expect(message).toContain('This sign-in does not allow workspace:read.');
+        expect(message).toContain('`solidactions login` to sign in again');
+        expect(message).toContain('`solidactions key link` for a ready-made API key link');
+        expect(message).not.toContain('--areas');
+    });
 
     it('falls back to a default sentence when the server sent no message for a fine ability', () => {
         const message = augmentTokenMissingAbilityMessage(missingAbility('deploy:edit')).response.data.message as string;

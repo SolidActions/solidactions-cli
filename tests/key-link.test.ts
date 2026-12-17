@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 function keyLink(args: string[], extraEnv: NodeJS.ProcessEnv = {}, useOfflineHost = true): { stdout: string; stderr: string; status: number | null } {
-    const childEnv: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1' };
+    const childEnv: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1', SOLIDACTIONS_NO_AGENT_NUDGES: '1' };
     delete childEnv.FORCE_COLOR;
     delete childEnv.SOLIDACTIONS_HOST;
     delete childEnv.SOLIDACTIONS_API_KEY;

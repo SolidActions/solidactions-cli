@@ -138,6 +138,10 @@ describe('sweep: generated requests', () => {
             }
             expect(scope.filter((s) => s.endsWith(':edit')).length).toBe(request.areas.filter((a) => a.level === 'edit').length);
             expect(scope.filter((s) => s.endsWith(':read') && s !== 'workspace:read').length).toBe(request.areas.length);
+            // Airtight: every scope token is either the fixed workspace:read or one the
+            // request's areas produce, so an appended non-area scope (env:reveal,
+            // connections:request, a coarse deploy) fails the sweep.
+            expect(scope.every((s) => s === 'workspace:read' || request.areas.some((a) => s === `${a.area}:read` || (a.level === 'edit' && s === `${a.area}:edit`)))).toBe(true);
         }
         // Each generated request picks about 3 of 6 areas with a fair level coin, so most of the
         // ~1,750 requests with two or more areas mix levels; 100 is far below that.
