@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - **The server contract (app#3598, verbatim, final list of 2026-12-17 00:21):** two optional fields in the body of `POST /oauth/device/code`: `settings` ("1-512 characters of `A-Za-z0-9._~-`": pieces joined by `~`: `w-<id, slug or name_with_underscores>` repeatable, `w-all`, `<line>-r` or `<line>-e` for `deploy`, `runs`, `env`, `crews`, `docs`, `databases`) and `session_seconds` (`3600`, `86400`, `604800` or `2592000`). "Send only the documented pieces."
-- **Closed screen rules (app#3598, 2026-12-17 00:21, the PM's rule "A request that asked for less must never open wider than it asked"):** the server opens the screen with every area Off when `settings` is outside the charset or length, has a piece with no `-` or with `-` first or last, names one area with two levels, mixes `w-all` with a named `w-…`, names an area the screen does not offer, carries any `only-` piece, names workspaces none of which match, or when `session_seconds` is not one of the four values. The CLI therefore refuses every one of those cases before sending.
+- **Closed screen rules (app#3598, 2026-12-17 00:21, the PM's rule "A request that asked for less must never open wider than it asked"):** the server opens the screen with every area Off when `settings` is outside the charset or length, has a piece with no `-` or with `-` first or last, names one area with two levels, mixes `w-all` with a named `w-…`, names an area the screen does not offer, carries any `only-` piece, names workspaces none of which match, or when `session_seconds` is not one of the four values. The CLI refuses every one of those cases it can see before sending. It cannot see "names workspaces none of which match" (which workspaces the person belongs to is unknown before sign-in), so that one stays the server's closed screen. A form field sent twice keeps only the last value (app#3623, filed by the app wave); the CLI cannot trigger it, because axios sends one JSON object, and Task 2 row 2 pins that by asserting the whole body with `toEqual`.
 - **Sign-in never errors server-side** and older servers ignore both fields, so there is no version check. Send both fields with whichever scope list is being tried (app#3598, 2026-12-16 19:48).
 - **sa-gemi's security read (cli#299 comment, 2026-12-16 22:17, quoted):** "the CLI should narrow the OAuth `scope` itself whenever areas are requested (defence in depth, not only the settings hint), and validate/encode workspace references (prefer id or slug over names: spaces, apostrophes, commas and accents make the app drop the whole hint)."
 - **Peter's go (cli#299 comment, 2026-12-16 19:06, quoted):** "scoped device login becomes the default whenever a CLI is available: `solidactions login` gains scope/workspace/expiry flags that send a narrower scope plus pre-fill hints to POST /oauth/device/code; `solidactions key link` stays for CI/headless/other integrations; `solidactions ai init` skills and docs default agents to scoped login."
@@ -113,7 +113,7 @@ Sweep greps pasted (run 2026-12-17 on this branch):
 ```ts
 import { describe, expect, it } from 'vitest';
 import {
-    ScopedLoginError, buildScopedLoginRequest, deviceCodeHints, keyLinkUrl, narrowedScope,
+    AREAS, ScopedLoginError, buildScopedLoginRequest, deviceCodeHints, keyLinkUrl, narrowedScope,
     parseAllowWorkspaces, parseAreas, parseSessionLength, settingsText,
 } from '../src/utils/scoped-login';
 
@@ -124,10 +124,10 @@ describe('parseAreas', () => {
             { area: 'docs', level: 'read' },
         ]);
     });
-    it('accepts case and spaces, and the same area twice at the same level', () => {
+    it('accepts case and spaces around pieces, and the same area twice at the same level', () => {
         expect(parseAreas(' Docs:READ , docs:read ')).toEqual([{ area: 'docs', level: 'read' }]);
     });
-    it.each(['', ' , ', 'apps', 'docs:write', 'docs:edit,docs:read', 'docs:read:edit'])('refuses %j with one line', (text) => {
+    it.each(['', ' , ', 'docs,,env', 'apps', 'docs:write', 'docs:edit,docs:read', 'docs:read:edit'])('refuses %j with one line', (text) => {
         let message = '';
         try { parseAreas(text); } catch (e) { expect(e).toBeInstanceOf(ScopedLoginError); message = (e as Error).message; }
         expect(message).not.toBe('');
@@ -201,37 +201,83 @@ describe('settingsText, narrowedScope, deviceCodeHints', () => {
 });
 
 // Invariants 1 and 2: the text and the scope come from one request, and nothing the server
-// would drop gets through.
-describe('sweep: random requests', () => {
-    const SAFE = /^[A-Za-z0-9._~-]{1,512}$/;
-    const pool = ['deploy', 'runs', 'env', 'crews', 'docs', 'databases', 'apps', 'tools', 'DOCS', ''];
-    const levels = ['', ':read', ':edit', ':write', ':'];
-    const refPool = ['acme', 'all', 'Acme Inc', "o'b", 'a,b', 'ok.1', 'é', '~', 'x'.repeat(70), '-', '_'];
-    function pick<T>(items: T[], seed: number): T { return items[seed % items.length]; }
+// would drop gets through. Deterministic: a seeded generator, no Math.random.
+function generator(seed: number): () => number {
+    let state = seed;
+    return () => {
+        state = (state * 1664525 + 1013904223) % 4294967296;
+        return state / 4294967296;
+    };
+}
 
-    it('either refuses, or produces a safe text whose edit pieces match the scope', () => {
-        let accepted = 0;
-        for (let i = 0; i < 4000; i++) {
-            const areaText = [pick(pool, i * 7 + 1), pick(pool, i * 13 + 5), pick(pool, i * 3 + 2)]
-                .map((area, index) => area + pick(levels, i + index * 5)).join(',');
-            const refText = [pick(refPool, i * 11 + 3), pick(refPool, i * 5 + 7)].join(',');
+describe('sweep: generated requests', () => {
+    const SAFE = /^[A-Za-z0-9._~-]{1,512}$/;
+    const validRefs = ['acme', 'ok.1', 'a_b', '01JB-test', 'x'.repeat(64), 'w2'];
+    const badRefs = ['Acme Inc', "o'b", 'a;b', 'é', 'a~b', 'x'.repeat(65), 'a b', ''];
+    const badAreas = ['apps', 'tools', 'docs:write', 'docs:read:edit', ''];
+
+    function build(next: () => number, spoil: boolean) {
+        const chosen = AREAS.filter(() => next() < 0.5);
+        const areaPieces = chosen.map((area) => `${area}${['', ':read', ':edit'][Math.floor(next() * 3)]}`);
+        const refs = validRefs.filter(() => next() < 0.4);
+        if (spoil) {
+            if (next() < 0.5) areaPieces.push(badAreas[Math.floor(next() * badAreas.length)]);
+            else refs.push(badRefs[Math.floor(next() * badRefs.length)]);
+        }
+        return {
+            areas: areaPieces.length > 0 ? areaPieces.join(',') : undefined,
+            allowWorkspaces: refs.length > 0 ? refs.join(',') : undefined,
+            expires: '1h',
+        };
+    }
+
+    it('every well-formed request is accepted, safe, and its text matches its scope', () => {
+        const next = generator(12345);
+        let mixed = 0;
+        for (let i = 0; i < 2000; i++) {
+            const flags = build(next, false);
+            const request = buildScopedLoginRequest(flags)!;   // expires is always given, so never undefined
+            const text = settingsText(request) as string | undefined;
+            const levels = new Set(request.areas.map((a) => a.level));
+            if (levels.size === 2) mixed++;
+            if (text === undefined) continue;
+            expect(text).toMatch(SAFE);
+            const scope = narrowedScope(request.areas).split(' ');
+            expect(scope[scope.length - 1]).toBe('workspace:read');
+            for (const piece of text.split('~').filter((p) => !p.startsWith('w-'))) {
+                const [area, flag] = piece.split('-');
+                expect(scope).toContain(`${area}:read`);
+                expect(scope.includes(`${area}:edit`)).toBe(flag === 'e');
+            }
+            expect(scope.filter((s) => s.endsWith(':edit')).length).toBe(request.areas.filter((a) => a.level === 'edit').length);
+            expect(scope.filter((s) => s.endsWith(':read') && s !== 'workspace:read').length).toBe(request.areas.length);
+        }
+        // Each generated request picks about 3 of 6 areas with a fair level coin, so most of the
+        // ~1,750 requests with two or more areas mix levels; 100 is far below that.
+        expect(mixed).toBeGreaterThan(100);
+    });
+
+    it('a request with one spoiled piece is refused with a ScopedLoginError, never sent on', () => {
+        const next = generator(777);
+        let refused = 0;
+        for (let i = 0; i < 2000; i++) {
+            const flags = build(next, true);
             try {
-                const request = buildScopedLoginRequest({ areas: areaText, allowWorkspaces: refText, expires: '1h' })!;
-                const text = settingsText(request) as string;
-                accepted++;
-                expect(text).toMatch(SAFE);
-                const scope = narrowedScope(request.areas).split(' ');
-                for (const piece of text.split('~').filter((p) => /-[re]$/.test(p) && !p.startsWith('w-'))) {
-                    const [area, flag] = piece.split('-');
-                    expect(scope).toContain(`${area}:read`);
-                    expect(scope.includes(`${area}:edit`)).toBe(flag === 'e');
-                }
-                expect(scope.filter((s) => s.endsWith(':edit')).length).toBe(request.areas.filter((a) => a.level === 'edit').length);
+                buildScopedLoginRequest(flags);
             } catch (e) {
                 expect(e).toBeInstanceOf(ScopedLoginError);
+                refused++;
             }
         }
-        expect(accepted).toBeGreaterThan(20);   // the sweep must exercise the accept path too
+        // Every spoiled piece is in the refused sets above, so every request is refused.
+        expect(refused).toBe(2000);
+    });
+
+    it('a mixed read and edit request keeps each area at its own level, and one area at two levels is refused', () => {
+        const request = buildScopedLoginRequest({ areas: 'docs:edit,env:read,runs' })!;
+        expect(settingsText(request)).toBe('runs-r~env-r~docs-e');
+        expect(narrowedScope(request.areas)).toBe('runs:read env:read docs:read docs:edit workspace:read');
+        expect(() => buildScopedLoginRequest({ areas: 'docs:edit,docs:read' })).toThrow(ScopedLoginError);
     });
 });
 
@@ -247,6 +293,12 @@ describe('keyLinkUrl', () => {
         expect(() => keyLinkUrl('https://h.test', { expires: '1h' })).toThrow(/30d, 90d, 1y/);
         expect(() => keyLinkUrl('https://h.test', { name: 'a~b' })).toThrow(ScopedLoginError);
         expect(() => keyLinkUrl('https://h.test', { name: 'x'.repeat(41) })).toThrow(ScopedLoginError);
+    });
+    it('refuses a joined text over 512 even when the areas and workspaces alone fit', () => {
+        const refs = Array.from({ length: 7 }, (_, i) => String(i).repeat(64)).join(',');   // 7 x 66 + 6 = 468
+        expect(() => keyLinkUrl('https://h.test', { allowWorkspaces: refs })).not.toThrow();
+        expect(() => keyLinkUrl('https://h.test', { allowWorkspaces: refs, expires: '90d' })).not.toThrow();   // 476
+        expect(() => keyLinkUrl('https://h.test', { allowWorkspaces: refs, expires: '90d', name: 'x'.repeat(40) })).toThrow(/too long/);   // 519
     });
 });
 ```
@@ -288,8 +340,8 @@ function shown(value: string): string {
 }
 
 export function parseAreas(text: string): AreaRequest[] {
-    const pieces = text.split(',').map((p) => p.trim()).filter((p) => p !== '');
-    if (pieces.length === 0) {
+    const pieces = text.split(',').map((p) => p.trim());
+    if (pieces.some((p) => p === '')) {
         throw new ScopedLoginError(`--areas needs at least one area, for example --areas docs:edit,env. Areas: ${AREAS.join(', ')}.`);
     }
     const chosen = new Map<Area, Level>();
@@ -430,7 +482,14 @@ export function keyLinkUrl(host: string, spec: { areas?: string; allowWorkspaces
         }
         pieces.push(`n-${spec.name.trim().replace(/ /g, '_')}`);
     }
-    return pieces.length === 0 ? base : `${base}?new=${encodeURIComponent(pieces.join('~'))}`;
+    if (pieces.length === 0) {
+        return base;
+    }
+    const joined = pieces.join('~');
+    if (joined.length > MAX_SETTINGS_LENGTH) {   // the app ignores a longer text and opens the page blank
+        throw new ScopedLoginError('That request is too long for a key link. Name fewer workspaces or a shorter name.');
+    }
+    return `${base}?new=${encodeURIComponent(joined)}`;
 }
 ```
 
@@ -489,11 +548,12 @@ key
 **Depends on:** Task 1 (committed first).
 
 **Files (file scope — the only paths this task may touch):**
-- Modify: `src/commands/device-login.ts` (`requestDeviceCode` lines 70-96; `deviceLogin` lines 154-165)
-- Modify: `src/commands/login.ts` (`LoginSecretOptions` and `resolveLoginApiKey` lines 49-95; the "API key is required" hint at line 564)
-- Modify: `src/index.ts` (only the `login` command block, lines 214-249)
+- Modify: `src/commands/device-login.ts` (the import block at the top, lines 1-12, for `../utils/scoped-login`; `requestDeviceCode` lines 70-96; `deviceLogin` lines 154-165)
+- Modify: `src/commands/login.ts` (the import block for `keyLinkUrl`; `LoginSecretOptions` and `resolveLoginApiKey` lines 49-95; the "API key is required" hint at line 564)
+- Modify: `src/index.ts` (the import block, lines 1-60, for `chalk` if absent, `ScopedLoginError`, `ScopedLoginRequest` and `buildScopedLoginRequest`; and the `login` command block, lines 214-249). Task 1 owned this file before; Task 2 starts only after Task 1 is committed
 - Create: `tests/login-scoped-flags.test.ts`
 - Create: `tests/device-login-scoped-request.test.ts`
+- Create: `docs/decisions/0007-in-test-http-server-seam-scoped-login.md` (the seam entry below; Task 4 adds its row's line numbers to it, so Task 4 also lists it)
 - Modify: `tests/login-help-hidden-flags.test.ts` (one new `it` in the "browser-first sign-in (cli#275)" describe, lines 51+: help lists the three new flags)
 
 **Interfaces:**
@@ -502,7 +562,7 @@ key
 
 - [ ] **Step 1: Write the failing tests.** `tests/device-login-scoped-request.test.ts` uses the real in-process server pattern of `tests/device-login-scope-fallback.test.ts` (copy its `startServer`). Rows:
   1. No request: the first body has `scope` equal to today's fine list and no `settings`/`session_seconds` keys (guards against changing plain `login`).
-  2. `buildScopedLoginRequest({ areas: 'docs:edit,env', allowWorkspaces: 'acme', expires: '1d' })`: the body is `scope: 'env:read docs:read docs:edit workspace:read'`, `settings: 'env-r~docs-e~w-acme'`, `session_seconds: 86400`, and nothing wider (no `connections:request`, no `env:reveal`, no `deploy`).
+  2. `buildScopedLoginRequest({ areas: 'docs:edit,env', allowWorkspaces: 'acme', expires: '1d' })`: the whole body is asserted with `toEqual` (so its keys are exactly `client_id`, `scope`, `settings`, `session_seconds`; app#3623 cannot be triggered), and it is `scope: 'env:read docs:read docs:edit workspace:read'`, `settings: 'env-r~docs-e~w-acme'`, `session_seconds: 86400`, and nothing wider (no `connections:request`, no `env:reveal`, no `deploy`).
   3. Workspace-only request (`allowWorkspaces: 'acme'`): the scope is today's fine list, `settings` is `w-acme`.
   4. Workspace-only request against a server answering `invalid_scope` to the first two lists: the third request still carries `settings: 'w-acme'` (hints go with every list tried).
   5. Areas requested, server answers `invalid_scope` once: rejects with a `ScopedLoginError` whose message contains "cannot narrow a sign-in", and the server saw exactly one request (invariant 1b).
@@ -590,6 +650,7 @@ try {
 
 pass `scopedFlags: scoped !== undefined` into `resolveLoginApiKey`, and `await deviceLogin(options, scoped)`. Order matters: flags are validated before the key source check, before any prompt, before any request. The developer reads how an `Error` thrown by `resolveLoginApiKey` reaches the user today (`tests/login-secret-input.test.ts`) and keeps that path for the new key-source error. `--areas`' `--help` text goes under the existing options. The existing `--workspace` option and the `-w` global are untouched.
 
+- [ ] **Step 3b: Write `docs/decisions/0007-in-test-http-server-seam-scoped-login.md`** from the "Test doubles" section above, copying the shape of `docs/decisions/0006-in-test-http-server-seam-app-preview.md`. Leave the `Ruling:` line as `the PM (chief), mail <pending>`: the manager fills it before commit. List each of this task's rows by title with its line range once the test files are written.
 - [ ] **Step 4: Static checks.** `npm run build`. Check that `git status --short` shows only this task's paths.
 - [ ] **Step 5: Report (do not commit)**: changed paths (tests and sources separately), the expected-RED table, line counts.
 
@@ -597,7 +658,7 @@ pass `scopedFlags: scoped !== undefined` into `resolveLoginApiKey`, and `await d
 
 ### Task 3: Hints that name the scoped route (cli#299)
 
-**Depends on:** none (the hint text names `solidactions key link`, a command Task 1 adds; Task 3 does not call it). Runs in parallel with Task 2. Its paths overlap neither Task 1 nor Task 2.
+**Depends on:** Task 1 (the hint text names `solidactions key link`, which Task 1 adds; landing Task 3 alone would teach a command that does not exist). Runs in parallel with Task 2 after Task 1 is committed. Its paths overlap neither Task 1 nor Task 2.
 
 **Files (file scope — the only paths this task may touch):**
 - Modify: `src/utils/api.ts` (the two 403 hints, lines 189-218)
@@ -631,6 +692,8 @@ The "already added" guard becomes `message.includes('solidactions key link')` fo
 - Modify: `src/commands/ai-init.ts` (import and one `upsertMarkerSection` call beside `APP_GUIDE`, lines 9 and 110)
 - Modify: `README.md` (section "`solidactions login` flags", lines 344-359, and one new short section "### `solidactions key link`" right after it)
 - Create: `tests/sign-in-guide.test.ts`
+- Modify: `tests/deploy-app-files.test.ts` (one new row in the `describe('ai init', ...)` block at line 331, beside the rows at lines 332, 363 and 374: it uses that file's existing server and `SOLIDACTIONS_RAW_CONTENT_BASE_URL` seam, decision 0005; the file's `ai init` rows are at most 8, check the count before adding)
+- Modify: `docs/decisions/0007-in-test-http-server-seam-scoped-login.md` (Task 2 created it; add this row's title and line range)
 
 **Interfaces:**
 - Consumes: the flag names from Task 2 (`--areas`, `--allow-workspaces`, `--expires`) and `key link` from Task 1.
@@ -646,13 +709,25 @@ The "already added" guard becomes `message.includes('solidactions key link')` fo
 
 README: under the login flags add three bullets for `--areas`, `--allow-workspaces`, `--expires` (with the `1h|1d|7d|30d` list and "refused next to a key"); a new `### solidactions key link` section with the four options (`--areas`, `--allow-workspaces`, `--expires 30d|90d|1y`, `--name`), "offline: prints a link, makes no key"; and the sentence "To ask for less, `solidactions login --areas docs` signs in with only docs, read-only."
 
-- [ ] **Step 1: Write the failing tests** `tests/sign-in-guide.test.ts`: (a) `SIGN_IN_GUIDE` contains `solidactions login --areas`, `--allow-workspaces`, `--expires`, `solidactions key link`, `connection_address`, and `solidactions workspace list`, and contains none of `sk-`, `Bearer`, `Settings →`; (b) every flag and command it names exists in the built CLI: spawn `dist/index.js login --help` and `key link --help` and assert each named flag is listed (guards drift); (c) README names `--areas`, `--allow-workspaces`, `--expires` under the login flags section and has a `solidactions key link` section, using the `markdownSection` helper idea from `tests/readme-contract.test.ts` (copy the helper; do not import it); (d) `aiInit` writes the block: run `aiInit({ claude: true })` in a temp dir against an in-process server standing in for GitHub the way the existing ai-init tests do (read `tests/` for the existing seam: `rg -l "aiInit|ai init" tests`; if there is none, assert at the source level that `ai-init.ts` imports `SIGN_IN_GUIDE_MARKER` and calls `upsertMarkerSection(targetFile, SIGN_IN_GUIDE_MARKER, SIGN_IN_GUIDE)`).
-- [ ] **Step 2: Expected RED.** Every row fails on the base: `../src/utils/sign-in-guide` does not exist, README lacks the flags and section, `ai-init.ts` lacks the call.
+- [ ] **Step 1: Write the failing tests** `tests/sign-in-guide.test.ts`: (a) `SIGN_IN_GUIDE` contains `solidactions login --areas`, `--allow-workspaces`, `--expires`, `solidactions key link`, `connection_address`, and `solidactions workspace list`, and contains none of `sk-`, `Bearer`, `Settings →`; (b) every flag and command it names exists in the built CLI: spawn `dist/index.js login --help` and `key link --help` and assert each named flag is listed (guards drift); (c) README names `--areas`, `--allow-workspaces`, `--expires` under the login flags section and has a `solidactions key link` section, using the `markdownSection` helper idea from `tests/readme-contract.test.ts` (copy the helper; do not import it); (d) the `ai init` row goes in `tests/deploy-app-files.test.ts`, not in `tests/sign-in-guide.test.ts`: copy the shape of its row at line 363 ('writes the service-worker and pop-up limits into the AI helper file'): run `ai init --claude` through the built binary with `SOLIDACTIONS_RAW_CONTENT_BASE_URL` pointing at that file's server, then assert the written `CLAUDE.md` contains the `SolidActions Sign-in` marker block with `solidactions login --areas` and `solidactions key link`, exactly once after a second run. No source-text assertion, and no new server.
+- [ ] **Step 2: Expected RED.** Every row fails on the base: `../src/utils/sign-in-guide` does not exist, README lacks the flags and section, and the `ai init` row in `tests/deploy-app-files.test.ts` finds no `SolidActions Sign-in` block because `ai-init.ts` lacks the call.
 - [ ] **Step 3: Implement** the guide, the `ai-init.ts` call (`upsertMarkerSection(targetFile, SIGN_IN_GUIDE_MARKER, SIGN_IN_GUIDE);` right after the `APP_GUIDE` line, and nothing else changes there) and the README text.
 - [ ] **Step 4: Static checks.** `npm run build`; `git status --short` shows only this task's paths.
 - [ ] **Step 5: Report (do not commit)**: paths, expected-RED table, line counts.
 
 ---
+
+## Test doubles (every in-test HTTP server, named; decision entry 0007)
+
+This repo allows a hand-written in-test HTTP server only by a recorded PM ruling per call site (`docs/decisions/0003`, `0005`, `0006`). No decision covers the existing `tests/device-login-scope-fallback.test.ts` server either. This wave adds these call sites, and the manager asks the PM for the ruling before Task 2 is dispatched; the ruling line (PM name, mail id, date) is pasted into the card and the entry by the manager:
+
+1. `tests/device-login-scoped-request.test.ts`, `startServer` (in-process, real socket, copied in shape from `tests/device-login-scope-fallback.test.ts`; that file's own server is named in the same entry as a pre-existing call site, retroactively). It answers `POST /oauth/device/code` only. Answers, copied from the app contract (`app/Http/Controllers/Cli/OAuth/DeviceAuthorizationController.php` and Passport's device-code response; RFC 8628 §3.2): 200 `{ device_code, user_code, verification_uri, expires_in, interval }`; 400 `{ error: 'invalid_scope', error_description }`; 400 `{ error: 'invalid_client' }`. It records each JSON body.
+2. `tests/login-scoped-flags.test.ts`, one recording server behind the built binary (`dist/index.js`, temp `HOME`, `SOLIDACTIONS_HOST`). Answers: the same device-code bodies, `POST /oauth/token` 400 `{ error: 'expired_token' }` (RFC 8628 §3.5, ends the poll), and `GET` of the workspace lookup route answering `[]` where the row needs it (the row names the route it copies from `src/utils/workspace-lookup.ts`). It also counts requests, so the refusal rows can assert zero.
+3. The `ai init` row in `tests/deploy-app-files.test.ts` (Task 4): it uses the server already ruled by decision 0005 (`GET /raw/*` answering `'stub content'` for GitHub's raw content, through `SOLIDACTIONS_RAW_CONTENT_BASE_URL`). Entry 0007 extends 0005 by naming that one new row; the double is not new.
+
+`tests/key-link.test.ts` and the Task 1 rows use no server (nothing listens on the host they point at, which is the offline proof). The live proof is the wave's verify smoke and the qa cleanroom against the real stack.
+
+Entry 0007 (written in Task 2, its Task 4 row's line numbers added in Task 4) follows the shape of 0006: Status, Date, Issue (cli#299), Ruling, Context, Decision (the call sites above with their files, line ranges and answers), the rows that depend on each server, "not seams" (`runCli`-style spawners and `HOME` isolation), and "a later wave needs its own entry".
 
 ## Order and parallelism
 
@@ -666,10 +741,12 @@ Task 1 first (it freezes the contract; the key link command rides with it so `sr
 - Ruling: a narrowed sign-in omits `connections:request` and `env:reveal` — neither is an area, and both widen — cost: someone who wants connect links runs plain `login`.
 - Ruling: `key link` accepts the same six areas as login, not `peg` or `apps` — those are not CLI sign-in areas; `connection_address(kind="key")` covers them via MCP — cost: one longer area list later.
 - Ruling: `key link --expires` takes the key vocabulary (`30d|90d|1y`, the app's `ConnectionSettings::EXPIRES`) and `login --expires` the session vocabulary (`1h|1d|7d|30d`) — they are different server fields — cost: none if the app changes both lists, which the manager would then file.
+- Ruling: parseAreas refuses an empty piece (`docs,,env`) like parseAllowWorkspaces does — one rule for both lists (plan review N3) — cost: none.
 - Ruling: `key link` prints only the link on stdout and its guidance on stderr — scripts capture the link — cost: one line moved.
 
 ## Follow-ups (not in this wave)
 
+- app#3633: the in-app guide (`app/Mcp/Tools/WorkflowsGuideTool.php`) still teaches the unscoped `login --global --device` and "Settings → API keys"; wording follow-up for the app repo, filed by the manager from plan review S5, after the CLI release.
 - cli#300: teach the same sign-in text in the `solidactions-examples` skills and helper files, then bump `EXAMPLES_REF` (PM, mail 7ab6aeb2). Filed in this repo because issues are disabled in `solidactions-examples`; linked from cli#299. Waits for the CLI release that has the new flags.
 
 ## Self-review (run 2026-12-17)
