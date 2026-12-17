@@ -668,6 +668,10 @@ Task 1 first (it freezes the contract; the key link command rides with it so `sr
 - Ruling: `key link --expires` takes the key vocabulary (`30d|90d|1y`, the app's `ConnectionSettings::EXPIRES`) and `login --expires` the session vocabulary (`1h|1d|7d|30d`) — they are different server fields — cost: none if the app changes both lists, which the manager would then file.
 - Ruling: `key link` prints only the link on stdout and its guidance on stderr — scripts capture the link — cost: one line moved.
 
+## Follow-ups (not in this wave)
+
+- cli#300: teach the same sign-in text in the `solidactions-examples` skills and helper files, then bump `EXAMPLES_REF` (PM, mail 7ab6aeb2). Filed in this repo because issues are disabled in `solidactions-examples`; linked from cli#299. Waits for the CLI release that has the new flags.
+
 ## Self-review (run 2026-12-17)
 
 - Spec coverage: cli#299 asks for (1) an offline helper that builds `/settings/api-keys?new=...` — Task 1; (2) `login.ts` and the 401/403 hints point at the pre-scoped link — Tasks 2 and 3; (3) `ai init` skills and docs teach `connection_address` and the CLI helper — Task 4 (inline block; examples repo is a follow-up issue the manager files). Peter's go adds scoped `login` flags — Task 2. sa-gemi's two points (narrow `scope` itself; validate/encode workspace refs) — Task 1 (`narrowedScope`, `parseAllowWorkspaces`) and Task 2 (sent).
