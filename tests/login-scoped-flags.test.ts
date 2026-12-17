@@ -99,11 +99,11 @@ afterEach(async () => {
     );
 });
 
-function runLogin(
+async function runLogin(
     args: string[],
     serverHost: string,
     extraEnv: NodeJS.ProcessEnv = {},
-): { stdout: string; stderr: string; status: number | null } {
+): Promise<{ stdout: string; stderr: string; status: number | null }> {
     const childEnv: NodeJS.ProcessEnv = {
         ...process.env,
         HOME: home,
@@ -115,17 +115,49 @@ function runLogin(
     delete childEnv.SOLIDACTIONS_API_KEY;
     delete childEnv.SOLIDACTIONS_WORKSPACE_ID;
     Object.assign(childEnv, { SOLIDACTIONS_HOST: serverHost }, extraEnv);
-    // spawnSync's own timeout stays at 30s to cover a slow CI box. It is
-    // not the test budget: vitest fails a test after 10s regardless, so
-    // the server answers interval 0.001 and the poll's one sleep is ~1ms.
-    const result = childProcess.spawnSync(process.execPath, [CLI_BINARY, ...args], {
-        cwd,
-        env: childEnv,
-        encoding: 'utf8',
-        input: '',
-        timeout: 30_000,
+    // childProcess.spawn, not spawnSync: spawnSync blocks the test process's
+    // event loop, so the in-process recording server can never answer the
+    // child and the child hangs until the timeout kills it. The async child
+    // leaves the loop free to serve the server while the CLI runs, the same
+    // shape as runCli in tests/connection-connect.test.ts. stdin is closed
+    // at once, as spawnSync's `input: ''` did. The 15 s kill fires inside
+    // vitest's 30 s per-test budget below, so a hung child fails with its
+    // captured output instead of a bare timeout; the server answers
+    // interval 0.001, so the poll's one sleep is ~1ms and rows finish far
+    // inside either budget.
+    return new Promise((resolve, reject) => {
+        const child = childProcess.spawn(process.execPath, [CLI_BINARY, ...args], {
+            cwd,
+            env: childEnv,
+        });
+        if (child.stdin) {
+            child.stdin.end('');
+        }
+        let stdout = '';
+        let stderr = '';
+        if (child.stdout) {
+            child.stdout.on('data', (chunk) => {
+                stdout += chunk;
+            });
+        }
+        if (child.stderr) {
+            child.stderr.on('data', (chunk) => {
+                stderr += chunk;
+            });
+        }
+        const timer = setTimeout(() => {
+            child.kill();
+            reject(new Error(`CLI timed out. stdout: ${stdout} stderr: ${stderr}`));
+        }, 15_000);
+        child.on('close', (status) => {
+            clearTimeout(timer);
+            resolve({ stdout, stderr, status });
+        });
+        child.on('error', (error) => {
+            clearTimeout(timer);
+            reject(error);
+        });
     });
-    return { stdout: result.stdout, stderr: result.stderr, status: result.status };
 }
 
 async function withServer(deviceCodeAnswer?: DeviceCodeAnswer): Promise<{ host: string; requests: RecordedRequest[] }> {
@@ -139,10 +171,13 @@ describe('solidactions login scoped flags (cli#299)', () => {
         expect(fs.existsSync(CLI_BINARY)).toBe(true);
     });
 
+    // The rows below spawn the built CLI: the 30 s per-test budget covers a
+    // slow CI box spawning node (vitest's default is 10 s), while the 15 s
+    // kill inside runLogin fails a hung child first with its captured output.
     it('(a) refuses an unknown area on stderr with exit 1, empty stdout and zero requests', async () => {
         const { host, requests } = await withServer();
 
-        const result = runLogin(['login', '--areas', 'apps', '--global'], host);
+        const result = await runLogin(['login', '--areas', 'apps', '--global'], host);
 
         expect(result.status).toBe(1);
         expect(result.stdout).toBe('');
@@ -150,18 +185,18 @@ describe('solidactions login scoped flags (cli#299)', () => {
         expect(result.stderr).toMatch(/^error: /);
         expect(result.stderr).toMatch(/deploy, runs, env, crews, docs, databases/);
         expect(requests).toHaveLength(0);
-    });
+    }, 30_000);
 
     it('(b) refuses a workspace name on stderr with exit 1 and zero requests', async () => {
         const { host, requests } = await withServer();
 
-        const result = runLogin(['login', '--allow-workspaces', 'Acme Inc', '--global'], host);
+        const result = await runLogin(['login', '--allow-workspaces', 'Acme Inc', '--global'], host);
 
         expect(result.status).toBe(1);
         expect(result.stdout).toBe('');
         expect(result.stderr).toMatch(/id or slug/);
         expect(requests).toHaveLength(0);
-    });
+    }, 30_000);
 
     it('(c) refuses scoped flags next to a key with the belong-to-the-browser line, zero requests, never printing the key', async () => {
         for (const args of [
@@ -171,7 +206,7 @@ describe('solidactions login scoped flags (cli#299)', () => {
         ]) {
             const { host, requests } = await withServer();
 
-            const result = runLogin(args, host);
+            const result = await runLogin(args, host);
 
             expect(result.status).toBe(1);
             expect(result.stderr).toMatch(/belong to the browser sign-in/);
@@ -179,14 +214,14 @@ describe('solidactions login scoped flags (cli#299)', () => {
             expect(result.stderr).not.toContain('sk-x');
             expect(requests).toHaveLength(0);
         }
-    });
+    }, 30_000);
 
     it('(d) signs in scoped: the device-code request carries the narrowed body, stdout shows the ask and the address, the fake code is never printed', async () => {
         const { host, requests } = await withServer();
 
         // Note: --areas docs:edit,env (not bare docs:edit) so the request
         // body is exactly the Row-2 body asserted whole below.
-        const result = runLogin(
+        const result = await runLogin(
             ['login', '--areas', 'docs:edit,env', '--allow-workspaces', 'acme', '--expires', '1d', '--global'],
             host,
         );
@@ -205,7 +240,7 @@ describe('solidactions login scoped flags (cli#299)', () => {
         expect(result.stderr).not.toContain('device-code-not-printed-1');
         // The server answers expired_token to end the poll.
         expect(result.status).toBe(1);
-    });
+    }, 30_000);
 
     it('(e) stops after one request when the server cannot narrow the areas', async () => {
         const { host, requests } = await withServer({
@@ -216,12 +251,12 @@ describe('solidactions login scoped flags (cli#299)', () => {
             },
         });
 
-        const result = runLogin(['login', '--areas', 'docs', '--global'], host);
+        const result = await runLogin(['login', '--areas', 'docs', '--global'], host);
 
         expect(result.status).toBe(1);
         expect(result.stderr.trim().split('\n')).toHaveLength(1);
         expect(result.stderr).toMatch(/^error: /);
         expect(result.stderr).toContain('cannot narrow a sign-in');
         expect(requests).toHaveLength(1);
-    });
+    }, 30_000);
 });

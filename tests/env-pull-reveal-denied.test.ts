@@ -79,8 +79,10 @@ describe('envPull — reveal ability denied', () => {
         expect(printed).toContain("Reading variable values requires the 'env:reveal' ability.");
 
         // Carries the interceptor-augmented actionable guidance, not a raw dump.
+        // Since Task 3 the hint leads with the key link command (src/utils/api.ts),
+        // not a hand-made trip to Settings.
         expect(printed).toContain('API key');
-        expect(printed).toContain('Settings');
+        expect(printed).toContain('solidactions key link');
         expect(printed).not.toMatch(/Failed: 403/);
         expect(printed).not.toContain('[object Object]');
 
