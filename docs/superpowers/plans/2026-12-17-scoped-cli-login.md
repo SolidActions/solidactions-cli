@@ -650,7 +650,7 @@ try {
 
 pass `scopedFlags: scoped !== undefined` into `resolveLoginApiKey`, and `await deviceLogin(options, scoped)`. Order matters: flags are validated before the key source check, before any prompt, before any request. The developer reads how an `Error` thrown by `resolveLoginApiKey` reaches the user today (`tests/login-secret-input.test.ts`) and keeps that path for the new key-source error. `--areas`' `--help` text goes under the existing options. The existing `--workspace` option and the `-w` global are untouched.
 
-- [ ] **Step 3b: Write `docs/decisions/0007-in-test-http-server-seam-scoped-login.md`** from the "Test doubles" section above, copying the shape of `docs/decisions/0006-in-test-http-server-seam-app-preview.md`. Leave the `Ruling:` line as `the PM (chief), mail <pending>`: the manager fills it before commit. List each of this task's rows by title with its line range once the test files are written.
+- [ ] **Step 3b: Write `docs/decisions/0007-in-test-http-server-seam-scoped-login.md`** from the "Test doubles" section above, copying the shape of `docs/decisions/0006-in-test-http-server-seam-app-preview.md`. Its `Ruling:` line is `the PM (chief), mail 472e5a32-1b60-4598-95a7-5bd339bc6e61 (2026-12-17)`, quoting the sentence above. List each of this task's rows by title with its line range once the test files are written.
 - [ ] **Step 4: Static checks.** `npm run build`. Check that `git status --short` shows only this task's paths.
 - [ ] **Step 5: Report (do not commit)**: changed paths (tests and sources separately), the expected-RED table, line counts.
 
@@ -719,7 +719,7 @@ README: under the login flags add three bullets for `--areas`, `--allow-workspac
 
 ## Test doubles (every in-test HTTP server, named; decision entry 0007)
 
-This repo allows a hand-written in-test HTTP server only by a recorded PM ruling per call site (`docs/decisions/0003`, `0005`, `0006`). No decision covers the existing `tests/device-login-scope-fallback.test.ts` server either. This wave adds these call sites, and the manager asks the PM for the ruling before Task 2 is dispatched; the ruling line (PM name, mail id, date) is pasted into the card and the entry by the manager:
+This repo allows a hand-written in-test HTTP server only by a recorded PM ruling per call site (`docs/decisions/0003`, `0005`, `0006`). No decision covers the existing `tests/device-login-scope-fallback.test.ts` server either. This wave adds these call sites, and ruled by the PM (`chief`), mail 472e5a32-1b60-4598-95a7-5bd339bc6e61 (2026-12-17): "decision 0007 accepted in the shape of 0006, for exactly the servers named in the plan's Test doubles section (…); answers copied from the app contract (app#3602, v0.379.0); each records the request body and asserts it whole. 0005 extended by the one ai init row. Real-route proof stays in verify's live smoke (scoped login against the dev stack, consent screen recorded)." Each server below records the request body and its rows assert it whole:
 
 1. `tests/device-login-scoped-request.test.ts`, `startServer` (in-process, real socket, copied in shape from `tests/device-login-scope-fallback.test.ts`; that file's own server is named in the same entry as a pre-existing call site, retroactively). It answers `POST /oauth/device/code` only. Answers, copied from the app contract (`app/Http/Controllers/Cli/OAuth/DeviceAuthorizationController.php` and Passport's device-code response; RFC 8628 §3.2): 200 `{ device_code, user_code, verification_uri, expires_in, interval }`; 400 `{ error: 'invalid_scope', error_description }`; 400 `{ error: 'invalid_client' }`. It records each JSON body.
 2. `tests/login-scoped-flags.test.ts`, one recording server behind the built binary (`dist/index.js`, temp `HOME`, `SOLIDACTIONS_HOST`). Answers: the same device-code bodies, `POST /oauth/token` 400 `{ error: 'expired_token' }` (RFC 8628 §3.5, ends the poll), and `GET` of the workspace lookup route answering `[]` where the row needs it (the row names the route it copies from `src/utils/workspace-lookup.ts`). It also counts requests, so the refusal rows can assert zero.
@@ -746,7 +746,7 @@ Task 1 first (it freezes the contract; the key link command rides with it so `sr
 
 ## Follow-ups (not in this wave)
 
-- app#3633: the in-app guide (`app/Mcp/Tools/WorkflowsGuideTool.php`) still teaches the unscoped `login --global --device` and "Settings → API keys"; wording follow-up for the app repo, filed by the manager from plan review S5, after the CLI release.
+- app#3599: the in-app guide (`app/Mcp/Tools/WorkflowsGuideTool.php`) still teaches the unscoped `login --global --device` and "Settings → API keys"; wording follow-up for the app repo, raised by plan review S5; app#3633, filed for it, was closed as a duplicate of app#3599 (PM, mail 472e5a32). Done after the CLI release.
 - cli#300: teach the same sign-in text in the `solidactions-examples` skills and helper files, then bump `EXAMPLES_REF` (PM, mail 7ab6aeb2). Filed in this repo because issues are disabled in `solidactions-examples`; linked from cli#299. Waits for the CLI release that has the new flags.
 
 ## Self-review (run 2026-12-17)
