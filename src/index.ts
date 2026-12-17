@@ -94,6 +94,7 @@ import { DATABASE_PULL_HELP } from './utils/database-pull-guidance';
 import { displayHost } from './utils/host-display';
 import { setActiveCommandPath } from './utils/mutating-commands';
 import { emitAgentFreshnessNudges } from './utils/agent-freshness';
+import { ScopedLoginError, ScopedLoginRequest, buildScopedLoginRequest } from './utils/scoped-login';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pkg = require('../package.json');
@@ -228,20 +229,34 @@ program
     .option('--local', 'Save config to ./.solidactions/config.json in the current folder')
     .option('--global', 'Save config to ~/.solidactions/config.json (default if prompted)')
     .option('--gitignore', 'With --local, add .solidactions/ to .gitignore without prompting')
+    .option('--areas <list>', 'Ask for less: sign in with only these areas, each with :read (default) or :edit: deploy, runs, env, crews, docs, databases')
+    .option('--allow-workspaces <list>', 'Pre-select the workspaces the sign-in may use: ids or slugs, comma-separated, or all')
+    .option('--expires <length>', 'Pre-select the session length: 1h, 1d, 7d or 30d')
     .addHelpText('after', `
 Environment:
   SOLIDACTIONS_API_KEY  When set, this key takes precedence over any saved
                         credentials and is used directly — you do not need to run
                         \`login\` at all in that setup.`)
     .action(async (apiKey, options) => {
+        let scoped: ScopedLoginRequest | undefined;
+        try {
+            scoped = buildScopedLoginRequest({ areas: options.areas, allowWorkspaces: options.allowWorkspaces, expires: options.expires });
+        } catch (error) {
+            if (error instanceof ScopedLoginError) {
+                console.error(chalk.red(`error: ${error.message}`));
+                process.exit(1);
+            }
+            throw error;
+        }
         const decision = await resolveLoginApiKey(apiKey, {
             stdin: options.stdin,
             apiKeyFlag: options.apiKey,
             device: options.device,
+            scopedFlags: scoped !== undefined,
         });
         if (decision.kind === 'browser') {
             const { deviceLogin } = await import('./commands/device-login');
-            await deviceLogin(options);
+            await deviceLogin(options, scoped);
             return;
         }
         await login(decision.apiKey, options);

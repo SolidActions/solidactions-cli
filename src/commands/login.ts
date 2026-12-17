@@ -31,6 +31,7 @@ import {
     WorkspaceScope,
 } from '../utils/workspace-lookup';
 import { displayHost, hostHasUserinfo } from '../utils/host-display';
+import { keyLinkUrl } from '../utils/scoped-login';
 
 export { selectWorkspaceInteractively } from '../utils/workspace-lookup';
 
@@ -48,6 +49,8 @@ interface LoginSecretOptions {
     apiKeyFlag?: string | boolean;
     /** `--device`: hidden and ignored on its own; an error next to any key source. */
     device?: boolean;
+    /** The scoped sign-in flags were given (`--areas`, `--allow-workspaces`, `--expires`); an error next to any key source. */
+    scopedFlags?: boolean;
 }
 
 /** What `login` does: sign in with the browser, or with this key. */
@@ -87,6 +90,13 @@ export async function resolveLoginApiKey(
         throw new Error(
             'A key and the browser sign-in cannot be combined. '
             + 'Drop --device to sign in with the key, or drop the key to sign in with the browser.',
+        );
+    }
+    if (options.scopedFlags && anyKeySource) {
+        throw new Error(
+            '--areas, --allow-workspaces and --expires belong to the browser sign-in and cannot be combined with a key. '
+            + 'Drop them to sign in with the key, or drop the key to sign in with the browser. '
+            + 'For a key with chosen areas, run `solidactions key link --areas ...`.',
         );
     }
     if (keySources > 1 || (apiKey !== undefined && flagGiven)) {
@@ -561,7 +571,8 @@ export async function login(
 
     if (!apiKey || apiKey.trim().length === 0) {
         console.error(chalk.red('Error: API key is required.'));
-        console.log(chalk.gray('Generate an API key at: ') + chalk.blue(`${displayHost(host)}/settings/api-keys`));
+        console.log(chalk.gray('Generate an API key at: ') + chalk.blue(keyLinkUrl(displayHost(host), {})));
+        console.log(chalk.gray('Or sign in with the browser: `solidactions login` (add `--areas docs:edit` to ask for less).'));
         process.exit(1);
     }
 
