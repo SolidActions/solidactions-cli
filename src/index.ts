@@ -35,6 +35,7 @@ import { oauthActionList } from './commands/oauth-action-list';
 import { oauthActionView } from './commands/oauth-action-view';
 import { oauthActionPlatforms } from './commands/oauth-action-platforms';
 import { connectionConnect } from './commands/connection-connect';
+import { keyLink } from './commands/key-link';
 import { connectionWait } from './commands/connection-wait';
 import { connectionList } from './commands/connection-list';
 import { appPreview } from './commands/app-preview';
@@ -1102,6 +1103,18 @@ connection
     .option('--timeout <duration>', 'How long to wait, e.g. 30s, 15m, 1h', '15m')
     .action((requestId, options) => {
         connectionWait(requestId, options);
+    });
+
+const key = program.command('key').description('Make links for API keys (CI, headless and other integrations)');
+key
+    .command('link')
+    .description('Print a ready-made API key link with the areas, workspaces and length already chosen (offline; the key is made in the browser)')
+    .option('--areas <list>', 'Areas to pre-select, comma-separated, each with :read (default) or :edit: deploy, runs, env, crews, docs, databases')
+    .option('--allow-workspaces <list>', 'Workspace ids or slugs the key may use, comma-separated, or all')
+    .option('--expires <length>', 'Key length to pre-select: 30d, 90d or 1y')
+    .option('--name <name>', 'Name for the key (up to 40 letters, digits, spaces, dots, dashes, underscores)')
+    .action((options) => {
+        keyLink(options);
     });
 
 // =============================================================================

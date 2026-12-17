@@ -169,6 +169,8 @@ export const READONLY_COMMANDS: ReadonlySet<string> = new Set([
     // contract by making it print the mutating-command workspace banner (#1437).
     'skill run',
     'doc pull',
+    // Prints a ready-made API-key settings link offline; makes no server call.
+    'key link',
 ]);
 
 /**
