@@ -383,4 +383,18 @@ describe('ai init', { timeout: 30_000 }, () => {
         expect(text).toContain("- Without a dev copy: a workspace whose plan has no dev copies refuses `-e dev` with \"Staging and dev environments require a Pro or Scale plan.\" Stop and tell the person, and only once the person agrees, publish straight to production with `solidactions project deploy <project> . -e production`: that first publish claims the production address, so there is no promote step then.");
         expect(text).not.toContain('process.env.SA_VIEWER');
     });
+
+    it('writes the SolidActions sign-in guide into the AI helper file exactly once', async () => {
+        const env = { SOLIDACTIONS_RAW_CONTENT_BASE_URL: `http://127.0.0.1:${port}/raw` };
+
+        const first = await runCli(['ai', 'init', '--claude'], env);
+        expect(first.status).toBe(0);
+        const result = await runCli(['ai', 'init', '--claude'], env);
+
+        expect(result.status).toBe(0);
+        const text = fs.readFileSync(path.join(cwd, 'CLAUDE.md'), 'utf8');
+        expect(text.split('<!-- SolidActions Sign-in -->')).toHaveLength(2);
+        expect(text).toContain('solidactions login --areas');
+        expect(text).toContain('solidactions key link');
+    });
 });

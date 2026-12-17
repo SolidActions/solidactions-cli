@@ -40,9 +40,9 @@ run completes with a greeting of `Hello, Ada!`; use the run ID printed by the
 command with `solidactions run view <run-id>` (accepts the numeric run id or
 the run UUID) or open the run in the app.
 
-To sign in with an API key instead (create one in the SolidActions app under
-**Settings → API Keys**), use `--api-key`. With no value it asks for the key in a
-masked prompt:
+To sign in with an API key instead (run `solidactions key link` for a ready-made
+link, or create one in the SolidActions app under **Settings → API Keys**),
+use `--api-key`. With no value it asks for the key in a masked prompt:
 
 ```bash
 solidactions login --api-key --global
@@ -350,13 +350,27 @@ Workspace: <name> — organization <org> (<workspaceId>)
 - `--local` — write config to `./.solidactions/config.json` in the current folder.
 - `--global` — write config to `~/.solidactions/config.json` (today's default).
 - `--gitignore` — with `--local`, auto-add `.solidactions/` to `.gitignore` without prompting.
+- `--areas` — ask for less: sign in with only these areas, each with `:read` (default) or `:edit`: `deploy`, `runs`, `env`, `crews`, `docs`, `databases`. Refused next to a key.
+- `--allow-workspaces` — pre-select the workspaces the sign-in may use: ids or slugs, comma-separated, or `all`. Refused next to a key.
+- `--expires 1h|1d|7d|30d` — pre-select the session length. Refused next to a key.
 - `login` uses `SOLIDACTIONS_HOST` when it is set.
 - A host with a username and password in it (`http://user:pass@host`) is refused: the CLI authenticates with your API key.
 - An agent that should be credited as itself in SolidActions (for example, docs it pushes are recorded as Agent) logs the CLI in with its own agent token, not a person's key.
 
+To ask for less, `solidactions login --areas docs` signs in with only docs, read-only.
+
 In interactive shells, `login` without `--local`/`--global` prompts for a location. In non-interactive contexts, one of the flags is required.
 
 If the target config file already exists and its contents would change, `login` writes a timestamped backup (e.g. `config.json.bak-2026-07-05T12-30-00Z`) alongside it before overwriting, and prints the backup path. Non-interactive runs proceed automatically (with the backup); an interactive TTY additionally asks a y/N confirmation first.
+
+### `solidactions key link`
+
+Offline: prints a ready-made API key link and makes no key. Hand the link to the person; the key is made in the browser and given to `solidactions login --api-key` or `--stdin`.
+
+- `--areas` — areas to pre-select, comma-separated, each with `:read` (default) or `:edit`: `deploy`, `runs`, `env`, `crews`, `docs`, `databases`.
+- `--allow-workspaces` — workspace ids or slugs the key may use, comma-separated, or `all`.
+- `--expires 30d|90d|1y` — key length to pre-select.
+- `--name` — name for the key (up to 40 letters, digits, spaces, dots, dashes, underscores).
 
 ### `solidactions logout` flags
 

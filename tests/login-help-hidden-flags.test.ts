@@ -70,4 +70,11 @@ describe('login --help for the browser-first sign-in (cli#275)', () => {
         expect(out).not.toContain('--device');
         expect(out).toMatch(/^Usage: solidactions login \[options\]$/m);
     });
+
+    it('lists the scoped sign-in flags --areas, --allow-workspaces and --expires (cli#299)', () => {
+        const out = help(['login']);
+        expect(out).toContain('--areas');
+        expect(out).toContain('--allow-workspaces');
+        expect(out).toContain('--expires');
+    });
 });

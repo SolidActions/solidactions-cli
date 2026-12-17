@@ -10,6 +10,7 @@ import {
     preflightDeviceLoginWrite,
     resolveLoginHostOrExit,
 } from './login';
+import { ScopedLoginError, ScopedLoginRequest, deviceCodeHints, describeScopedLogin, narrowedScope } from '../utils/scoped-login';
 
 // Public device-flow client id — not a secret; matches the server-seeded
 // oauth_clients row (config('services.cli.oauth_client_id') on the app side).
@@ -71,21 +72,37 @@ export interface TokenResponse {
  * doesn't yet recognize a scope it rejects the whole request with 400
  * `invalid_scope` — retry with the next, older list (the coarse list with
  * `connections:request`, then without it, then the legacy list without
- * `env:reveal`) so login still succeeds: at most 4 requests. Any other
- * rejection (e.g. a bad client_id) still fails loudly; only this specific,
- * detectable condition is swallowed.
+ * `env:reveal`) so login still succeeds: at most 4 requests (1 when areas
+ * were asked for). Any other rejection (e.g. a bad client_id) still fails
+ * loudly; only this specific, detectable condition is swallowed.
+ *
+ * With a scoped request the narrowed scope list replaces the coarse lists
+ * and the settings text and session length ride along as device-code hints.
+ * A server that cannot narrow answers `invalid_scope` to the one narrowed
+ * list, and the sign-in stops instead of falling back to a wider list.
  */
-export async function requestDeviceCode(host: string): Promise<DeviceCodeResponse> {
+export async function requestDeviceCode(host: string, request?: ScopedLoginRequest): Promise<DeviceCodeResponse> {
+    const narrowed = request !== undefined && request.areas.length > 0;
+    const lists = narrowed && request !== undefined ? [narrowedScope(request.areas)] : CLI_SCOPE_LISTS;
+    const hints = request ? deviceCodeHints(request) : {};
     for (let i = 0; ; i++) {
         try {
             const response = await axios.post(`${host}/oauth/device/code`, {
                 client_id: CLI_OAUTH_CLIENT_ID,
-                scope: CLI_SCOPE_LISTS[i],
+                scope: lists[i],
+                ...hints,
             });
             return response.data;
         } catch (e: any) {
             const invalidScope = e?.response?.status === 400 && e.response.data?.error === 'invalid_scope';
-            if (invalidScope && i < CLI_SCOPE_LISTS.length - 1) {
+            if (invalidScope && narrowed) {
+                // The older lists cannot say "read only", so retrying with them would sign in wider than asked.
+                throw new ScopedLoginError(
+                    'This SolidActions server cannot narrow a sign-in to chosen areas yet, and a wider sign-in would give more than you asked for. '
+                    + 'Run `solidactions login` without --areas, or use `solidactions key link --areas ...` for a key.',
+                );
+            }
+            if (invalidScope && i < lists.length - 1) {
                 continue;
             }
             throw e;
@@ -153,13 +170,29 @@ export async function pollForToken(
 
 export async function deviceLogin(
     options: { dev?: boolean; host?: string; workspace?: string; local?: boolean; global?: boolean; gitignore?: boolean },
+    scoped?: ScopedLoginRequest,
 ): Promise<void> {
     const resolved = resolveLoginHostOrExit(options);
     const host = resolved.host;
     const preflight = await preflightDeviceLoginWrite(options);
 
     console.log(chalk.blue('Requesting device authorization...'));
-    const code = await requestDeviceCode(host);
+    let code: DeviceCodeResponse;
+    try {
+        code = await requestDeviceCode(host, scoped);
+    } catch (error: any) {
+        if (error instanceof ScopedLoginError) {
+            console.error(chalk.red(`error: ${error.message}`));
+            process.exit(1);
+            return;
+        }
+        throw error;
+    }
+    if (scoped) {
+        for (const line of describeScopedLogin(scoped)) {
+            console.log(chalk.gray(line));
+        }
+    }
 
     // Deliberately the bare verification_uri, never verification_uri_complete:
     // the server ignores prefilled codes (phishing defense) — the user types

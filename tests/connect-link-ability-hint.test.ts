@@ -25,8 +25,15 @@ describe("augmentTokenMissingAbilityMessage — 'connections:request' branch", (
         expect(message).toContain('Run `solidactions login` again to get it');
         expect(message).not.toContain('login --device');
         expect(message).toContain('`solidactions login --api-key` with that key');
-        expect(message).toContain('Settings → API keys');
+        expect(message).toContain('`solidactions key link` for a ready-made API key link');
         expect(message).toContain("'connections:request'");
+    });
+
+    it('leads with the key link command and no longer sends the person to Settings by hand', () => {
+        const message = augmentTokenMissingAbilityMessage(missingConnectionsRequest()).response.data.message as string;
+
+        expect(message).toContain('`solidactions key link`');
+        expect(message).not.toContain('Settings →');
     });
 
     it('is idempotent — applying it twice does not double-append the hint', () => {
@@ -36,7 +43,7 @@ describe("augmentTokenMissingAbilityMessage — 'connections:request' branch", (
         const twice = augmentTokenMissingAbilityMessage(error).response.data.message as string;
 
         expect(twice).toBe(once);
-        expect(twice.split('Settings → API keys').length - 1).toBe(1);
+        expect(twice.split('solidactions key link').length - 1).toBe(1);
     });
 
     it('falls back to a default sentence when the server sent no message', () => {

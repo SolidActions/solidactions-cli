@@ -24,11 +24,10 @@ describe("augmentTokenMissingAbilityMessage — 'env:reveal' branch", () => {
         expect(message).toContain('env:reveal');
         expect(message.toLowerCase()).toContain('plaintext');
 
-        // Points at the actual fix: minting a Personal Access Token with the
-        // ability checked, from Settings → API keys.
+        // Points at the actual fix: a ready-made API key link from the CLI
+        // (`solidactions key link`), not a hand-made trip to Settings.
         expect(message).toContain('API key');
-        expect(message).toContain('Settings');
-        expect(message).toMatch(/API keys/);
+        expect(message).toContain('`solidactions key link --areas env:edit` for a ready-made API key link');
 
         // Since #1252, device-flow consent can also grant this ability (an
         // opt-in checkbox on the consent screen), so the hint must offer both
@@ -57,8 +56,26 @@ describe("augmentTokenMissingAbilityMessage — 'env:reveal' branch", () => {
 
         expect(twice).toBe(once);
         // Sanity check the guidance only appears a single time.
-        const occurrences = twice.split('API keys').length - 1;
+        const occurrences = twice.split('solidactions key link').length - 1;
         expect(occurrences).toBe(1);
+    });
+
+    it('leads with the key link command and no longer sends the person to Settings by hand', () => {
+        const error: any = {
+            response: {
+                status: 403,
+                data: {
+                    code: 'token_missing_ability',
+                    message: "This API key does not have the 'env:reveal' ability.",
+                    required_ability: 'env:reveal',
+                },
+            },
+        };
+
+        const message = augmentTokenMissingAbilityMessage(error).response.data.message as string;
+
+        expect(message).toContain('`solidactions key link --areas env:edit`');
+        expect(message).not.toContain('Settings →');
     });
 
     it('leaves an unrelated ability failure (e.g. plain "env") untouched by this branch', () => {
@@ -123,11 +140,24 @@ describe('augmentTokenMissingAbilityMessage — fine abilities', () => {
             expect(once).toBe(
                 `${server}\n\n`
                 + `This sign-in does not allow ${ability}. `
-                + 'Run "solidactions login" and turn it on, or use an API key with that ability.',
+                + `Run \`solidactions login --areas ${ability}\` (or plain \`solidactions login\`); `
+                + 'a new sign-in replaces the session, so list every area the task needs. '
+                + `Or \`solidactions key link --areas ${ability}\` for a ready-made API key link.`,
             );
             expect(twice).toBe(once);
         },
     );
+
+    it('falls back to the plain routes for an ability outside the six areas (workspace:read)', () => {
+        const error = missingAbility('workspace:read', "This API key does not have the 'workspace:read' ability.");
+
+        const message = augmentTokenMissingAbilityMessage(error).response.data.message as string;
+
+        expect(message).toContain('This sign-in does not allow workspace:read.');
+        expect(message).toContain('`solidactions login` to sign in again');
+        expect(message).toContain('`solidactions key link` for a ready-made API key link');
+        expect(message).not.toContain('--areas');
+    });
 
     it('falls back to a default sentence when the server sent no message for a fine ability', () => {
         const message = augmentTokenMissingAbilityMessage(missingAbility('deploy:edit')).response.data.message as string;
