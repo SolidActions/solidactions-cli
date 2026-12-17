@@ -192,12 +192,12 @@ export function augmentTokenMissingAbilityMessage(error: any): any {
     ) {
         const hint = "The 'env:reveal' ability grants plaintext disclosure of secret values. "
             + 'Re-run `solidactions login` and tick "Show secret values" on the consent screen, '
-            + 'or create an API key with the \'env:reveal\' ability checked at Settings → API keys '
-            + 'and `solidactions login --api-key` with that key.';
+            + 'or run `solidactions key link --areas env:edit` for a ready-made API key link, '
+            + 'tick "Show secret values" there, and `solidactions login --api-key` with that key.';
         const message = typeof response.data.message === 'string' && response.data.message.length > 0
             ? response.data.message
             : "This session does not have the 'env:reveal' ability.";
-        if (!message.includes('Settings → API keys')) {
+        if (!message.includes('solidactions key link')) {
             response.data.message = `${message}\n\n${hint}`;
         }
     }
@@ -208,8 +208,8 @@ export function augmentTokenMissingAbilityMessage(error: any): any {
         && requiredAbility === 'connections:request'
     ) {
         const hint = "Connect links need the 'connections:request' ability. "
-            + 'Run `solidactions login` again to get it, or create an API key with '
-            + "'connections:request' checked at Settings → API keys and `solidactions login --api-key` with that key.";
+            + 'Run `solidactions login` again to get it, or run `solidactions key link` for a ready-made API key link, '
+            + "check 'connections:request' there, and `solidactions login --api-key` with that key.";
         const message = typeof response.data.message === 'string' && response.data.message.length > 0
             ? response.data.message
             : "This session does not have the 'connections:request' ability.";

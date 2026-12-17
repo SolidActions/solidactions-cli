@@ -24,11 +24,10 @@ describe("augmentTokenMissingAbilityMessage — 'env:reveal' branch", () => {
         expect(message).toContain('env:reveal');
         expect(message.toLowerCase()).toContain('plaintext');
 
-        // Points at the actual fix: minting a Personal Access Token with the
-        // ability checked, from Settings → API keys.
+        // Points at the actual fix: a ready-made API key link from the CLI
+        // (`solidactions key link`), not a hand-made trip to Settings.
         expect(message).toContain('API key');
-        expect(message).toContain('Settings');
-        expect(message).toMatch(/API keys/);
+        expect(message).toContain('`solidactions key link --areas env:edit` for a ready-made API key link');
 
         // Since #1252, device-flow consent can also grant this ability (an
         // opt-in checkbox on the consent screen), so the hint must offer both
@@ -57,8 +56,26 @@ describe("augmentTokenMissingAbilityMessage — 'env:reveal' branch", () => {
 
         expect(twice).toBe(once);
         // Sanity check the guidance only appears a single time.
-        const occurrences = twice.split('API keys').length - 1;
+        const occurrences = twice.split('solidactions key link').length - 1;
         expect(occurrences).toBe(1);
+    });
+
+    it('leads with the key link command and no longer sends the person to Settings by hand', () => {
+        const error: any = {
+            response: {
+                status: 403,
+                data: {
+                    code: 'token_missing_ability',
+                    message: "This API key does not have the 'env:reveal' ability.",
+                    required_ability: 'env:reveal',
+                },
+            },
+        };
+
+        const message = augmentTokenMissingAbilityMessage(error).response.data.message as string;
+
+        expect(message).toContain('`solidactions key link --areas env:edit`');
+        expect(message).not.toContain('Settings →');
     });
 
     it('leaves an unrelated ability failure (e.g. plain "env") untouched by this branch', () => {
