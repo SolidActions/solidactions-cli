@@ -138,7 +138,7 @@ describe('solidactions schedule set prints the hint from its own answer (cli#308
         const run = await runScheduleSet(scheduleAnswer({ hints: [GOOD_HINT] }));
 
         expect(run.status).toBe(0);
-        expect(run.stderr).toBe('');
+        expect(run.stderr.trim()).toMatch(/^Workspace: workspace-1 \(workspace-1\) on http:\/\/127\.0\.0\.1:\d+$/);
         expect(run.stdout).toBe(`${SUCCESS_LINES}\n${HEADER}\n  ${MESSAGE}\n`);
         expectOnePostAndNothingAfter(run.requests, { cron: CRON, workflow: 'poller' });
     });
@@ -147,7 +147,7 @@ describe('solidactions schedule set prints the hint from its own answer (cli#308
         const run = await runScheduleSet(scheduleAnswer({}));
 
         expect(run.status).toBe(0);
-        expect(run.stderr).toBe('');
+        expect(run.stderr.trim()).toMatch(/^Workspace: workspace-1 \(workspace-1\) on http:\/\/127\.0\.0\.1:\d+$/);
         expect(run.stdout).toBe(SUCCESS_LINES);
         expectOnePostAndNothingAfter(run.requests, { cron: CRON, workflow: 'poller' });
     });
@@ -156,7 +156,7 @@ describe('solidactions schedule set prints the hint from its own answer (cli#308
         const run = await runScheduleSet(scheduleAnswer({ hints: [{ code: 'tight_schedule', workflow: 'poller' }, 'x', { ...GOOD_HINT, code: 'other' }] }));
 
         expect(run.status).toBe(0);
-        expect(run.stderr).toBe('');
+        expect(run.stderr.trim()).toMatch(/^Workspace: workspace-1 \(workspace-1\) on http:\/\/127\.0\.0\.1:\d+$/);
         expect(run.stdout).toBe(SUCCESS_LINES);
         expectOnePostAndNothingAfter(run.requests, { cron: CRON, workflow: 'poller' });
     });
@@ -165,7 +165,7 @@ describe('solidactions schedule set prints the hint from its own answer (cli#308
         const run = await runScheduleSet(scheduleAnswer({ hints: { code: 'tight_schedule' } }));
 
         expect(run.status).toBe(0);
-        expect(run.stderr).toBe('');
+        expect(run.stderr.trim()).toMatch(/^Workspace: workspace-1 \(workspace-1\) on http:\/\/127\.0\.0\.1:\d+$/);
         expect(run.stdout).toBe(SUCCESS_LINES);
         expectOnePostAndNothingAfter(run.requests, { cron: CRON, workflow: 'poller' });
     });
@@ -174,7 +174,7 @@ describe('solidactions schedule set prints the hint from its own answer (cli#308
         const run = await runScheduleSet(scheduleAnswer({ hints: [] }), ['--paused']);
 
         expect(run.status).toBe(0);
-        expect(run.stderr).toBe('');
+        expect(run.stderr.trim()).toMatch(/^Workspace: workspace-1 \(workspace-1\) on http:\/\/127\.0\.0\.1:\d+$/);
         expect(run.stdout).toBe(`${SUCCESS_LINES}  Enabled: no (sticky override; survives redeploy)\n`);
         expectOnePostAndNothingAfter(run.requests, { cron: CRON, workflow: 'poller', enabled: false });
     });
