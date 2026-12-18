@@ -457,7 +457,7 @@ Use `solidactions <command> --help` for full flag details on any command.
 | Command | Key Flags | Description |
 |---------|-----------|-------------|
 | `project create <name>` | `-e` | Create an empty project (no source/build); `-e` defaults to `production` |
-| `project deploy <name> [path]` | `-e`, `--create`, `--config-only`, `--paused`, `--override-source-of-truth`, `--no-git-metadata`, `--app-name` | Deploy or sync config only; optionally land YAML schedules paused; deploy from a sandbox over a git-owned app; publish the app's built folder |
+| `project deploy <name> [path]` | `-e`, `--create`, `--config-only`, `--paused`, `--override-source-of-truth`, `--no-git-metadata`, `--app-name` | Deploy or sync config only; optionally land YAML schedules paused; deploy from a sandbox over a git-owned app; publish the app's built folder; prints a heads-up when a schedule runs more than 4 times an hour |
 | `project enable <project>` | `-e` (default `dev`) | Allow new starts through this project gate |
 | `project disable <project>` | `-e` (default `dev`) | Block new root starts without cancelling existing roots |
 | `project view <project>` | `-e` (default `dev`), `--json` | View status, `Enabled: on|off`, and client-reported deployed revision, incl. an `N behind origin/<branch> at deploy` drift clause when the deployment is behind the default branch |
@@ -518,7 +518,7 @@ its project or schedule.
 
 | Command | Key Flags | Description |
 |---------|-----------|-------------|
-| `schedule set <project> <cron>` | `--workflow`, `-i`, `-z`, `-e`, `--paused`, `-y` | Set cron schedule and optional IANA timezone (warns if exists) |
+| `schedule set <project> <cron>` | `--workflow`, `-i`, `-z`, `-e`, `--paused`, `-y` | Set cron schedule and optional IANA timezone (warns if exists); prints a heads-up when the schedule runs more than 4 times an hour |
 | `schedule list <project>` | `-e` | List effective state and operator/YAML disagreement |
 | `schedule enable <project> <id>` | `-e` | Enable a schedule with a sticky override |
 | `schedule disable <project> <id>` | `-e` | Disable a schedule with a sticky override |
@@ -665,6 +665,9 @@ full SDK reference into your project:
 - A slim pointer section is injected into `CLAUDE.md` or `AGENTS.md`
   listing the skills and inlining the highest-cost hard rules
   (determinism, step discipline, messaging) as a safety net.
+- The same file gets a "Cost, schedules and waiting" block: what a run
+  costs, and to wait with `SolidActions.sleep()` or `recv()` or start a
+  run from your app instead of polling on a tight schedule.
 
 ## Development
 

@@ -3,6 +3,7 @@ import chalk from 'chalk';
 import prompts from 'prompts';
 import { authFailedLine, formatApiFailure, formatValidationError, getApiHeaders, requireConfigWithWorkspace } from '../utils/api';
 import { resolveProjectSlug } from '../utils/project-ref';
+import { formatScheduleHints, parseScheduleHints } from '../utils/schedule-hints';
 import { isUsableProjectRef } from './project-view';
 
 export interface ScheduleSetOptions {
@@ -46,6 +47,11 @@ export function timezoneMismatch(requested: string | undefined, returned: string
  */
 export function timezoneMismatchRemedy(projectName: string): string {
     return `Your server may not support schedule timezones yet; update the server, or run 'solidactions schedule list ${projectName}' to find the schedule ID and remove it with: solidactions schedule delete ${projectName} <schedule-id>`;
+}
+
+/** The heads-up lines for the answer of the schedule POST: [] when it carries no well-formed hint. */
+export function scheduleSetHintLines(answer: unknown): string[] {
+    return formatScheduleHints(parseScheduleHints(answer));
 }
 
 export const EXISTING_SCHEDULE_CHOICES = [
@@ -140,6 +146,15 @@ export async function scheduleSet(projectName: string, cron: string, options: Sc
         }
         if (options.paused) {
             console.log(chalk.gray('  Enabled: no (sticky override; survives redeploy)'));
+        }
+
+        const [hintHeader, ...hintMessages] = scheduleSetHintLines(response.data);
+        if (hintHeader !== undefined) {
+            console.log('');
+            console.log(chalk.yellow(hintHeader));
+            for (const line of hintMessages) {
+                console.log(chalk.gray(line));
+            }
         }
     } catch (error: any) {
         if (error.response) {
