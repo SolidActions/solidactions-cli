@@ -68,7 +68,7 @@ export function parseScheduleHints(body: unknown): TightScheduleHint[];
 export function formatScheduleHints(hints: TightScheduleHint[]): string[];
 ```
 
-Header line, exactly: `Heads-up: a schedule runs more than 4 times an hour. This is only a note; the deploy is done and nothing was changed.`
+Header line, exactly: `Heads-up: a schedule runs more than 4 times an hour. This is only a note; nothing was refused or changed.` (manager ruling at the Task 1 review: the same formatter serves `schedule set`, where no deploy happened.)
 
 File `src/utils/run-cost-guide.ts` exports exactly:
 
@@ -167,6 +167,7 @@ Sweep greps pasted (run 2026-12-18 on this branch):
 
 **Files (file scope — the only paths this task may touch):**
 - Modify: `README.md` (the `project deploy` row near line 460 and the `schedule set` row near line 521 each get "prints a heads-up when a schedule runs more than 4 times an hour"; the `ai init` description, wherever the README lists what it writes, gets the cost and waiting block)
+- Create: `docs/decisions/0008-in-test-http-server-seam-tight-schedule-hint.md` (the accepted-seam record, in the shape of `docs/decisions/0007-in-test-http-server-seam-scoped-login.md`, naming by line the in-test servers of `tests/deploy-schedule-hint.test.ts` and `tests/schedule-set-hint.test.ts`; needs the PM's ruling, requested by mail 92c8e31a)
 - Modify: `tests/readme-contract.test.ts` only if it parses a row this task changes (grep first: `grep -n "project deploy" tests/readme-contract.test.ts`; if it asserts the old row text, update that assertion in the same task)
 
 - [ ] **Step 1: Grep** `tests/readme-contract.test.ts` and `tests/sign-in-guide.test.ts` for the README rows being changed; paste the grep.
