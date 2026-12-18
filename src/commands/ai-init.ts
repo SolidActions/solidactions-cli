@@ -8,6 +8,7 @@ import { sdkDocsRef } from '../utils/sdk-version';
 import { upsertMarkerSection } from '../utils/markers';
 import { APP_GUIDE, APP_GUIDE_MARKER } from '../utils/app-guide';
 import { SIGN_IN_GUIDE, SIGN_IN_GUIDE_MARKER } from '../utils/sign-in-guide';
+import { RUN_COST_GUIDE, RUN_COST_GUIDE_MARKER } from '../utils/run-cost-guide';
 import { AiHelperTarget, findInstalledSkillDirs, isSkillDirCurrent, skillTargetDir, installSkills, fetchAiHelperContent } from '../utils/skills';
 
 interface AiInitOptions {
@@ -110,6 +111,7 @@ export async function aiInit(options: AiInitOptions = {}, resolvedTarget?: AiHel
         upsertMarkerSection(targetFile, 'SolidActions', aiContent);
         upsertMarkerSection(targetFile, APP_GUIDE_MARKER, APP_GUIDE);
         upsertMarkerSection(targetFile, SIGN_IN_GUIDE_MARKER, SIGN_IN_GUIDE);
+        upsertMarkerSection(targetFile, RUN_COST_GUIDE_MARKER, RUN_COST_GUIDE);
 
         console.log(chalk.green(`✓ AI helper installed to ${targetFile}`));
         console.log(
