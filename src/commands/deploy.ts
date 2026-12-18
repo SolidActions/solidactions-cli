@@ -24,6 +24,11 @@ import { hasSolidActionsSkills } from '../utils/skills';
 import { createTarArchive } from '../utils/tar-archive';
 import { startDeployStatusPoll } from '../utils/deploy-status-poll';
 import {
+    formatScheduleHints,
+    parseScheduleHints,
+    type TightScheduleHint,
+} from '../utils/schedule-hints';
+import {
     buildDeployForm,
     collectSourceMetadata,
     createDeployArchiveLocation,
@@ -196,6 +201,26 @@ export async function fetchDeploymentConfirmation(
         { headers: getApiHeaders(config) },
     );
     return response.data;
+}
+
+export function scheduleHintsUrl(host: string, projectSlug: string): string {
+    return projectStatusUrl(host, projectSlug) + '?include=hints';
+}
+
+export async function fetchScheduleHints(
+    config: Config,
+    projectSlug: string,
+    timeoutMs = 5000,
+): Promise<TightScheduleHint[]> {
+    try {
+        const response = await axios.get(
+            scheduleHintsUrl(config.host, projectSlug),
+            { headers: getApiHeaders(config), timeout: timeoutMs },
+        );
+        return parseScheduleHints(response.data);
+    } catch {
+        return [];
+    }
 }
 
 /**
@@ -1057,6 +1082,15 @@ export async function deploy(projectName: string, sourcePath?: string, options: 
                             console.log(chalk.yellow(
                                 'Warning: server did not acknowledge paused schedules; verify schedules before relying on them being paused.',
                             ));
+                        }
+                    }
+
+                    const hintLines = formatScheduleHints(await fetchScheduleHints(config, projectSlug));
+                    if (hintLines.length > 0) {
+                        console.log('');
+                        console.log(chalk.yellow(hintLines[0]));
+                        for (const line of hintLines.slice(1)) {
+                            console.log(chalk.gray(line));
                         }
                     }
                 },
